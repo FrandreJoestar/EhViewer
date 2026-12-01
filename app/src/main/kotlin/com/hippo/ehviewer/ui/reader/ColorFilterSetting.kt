@@ -1,6 +1,8 @@
 package com.hippo.ehviewer.ui.reader
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,10 +17,13 @@ import androidx.compose.material.icons.filled.Brightness5
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -71,16 +76,22 @@ fun ColorFilterSetting() = Column(modifier = Modifier.verticalScroll(rememberScr
                 label = { Text(text = stringResource(id = R.string.image_enhance_off)) },
             )
             FilterChip(
-                selected = activeEnhanceMode == ReaderImageEnhanceMode.SHARPEN_CAS,
+                selected = activeEnhanceMode == ReaderImageEnhanceMode.FSR_UPSCALE,
                 enabled = enhanceSupported,
-                onClick = { Settings.imageEnhanceMode.value = ReaderImageEnhanceMode.SHARPEN_CAS.prefValue },
+                onClick = { Settings.imageEnhanceMode.value = ReaderImageEnhanceMode.FSR_UPSCALE.prefValue },
                 label = { Text(text = stringResource(id = R.string.image_enhance_sharpen)) },
             )
             FilterChip(
-                selected = activeEnhanceMode == ReaderImageEnhanceMode.ANIME_ENHANCE,
+                selected = activeEnhanceMode == ReaderImageEnhanceMode.ANIME4K_PRO,
                 enabled = enhanceSupported,
-                onClick = { Settings.imageEnhanceMode.value = ReaderImageEnhanceMode.ANIME_ENHANCE.prefValue },
+                onClick = { Settings.imageEnhanceMode.value = ReaderImageEnhanceMode.ANIME4K_PRO.prefValue },
                 label = { Text(text = stringResource(id = R.string.image_enhance_anime)) },
+            )
+            FilterChip(
+                selected = activeEnhanceMode == ReaderImageEnhanceMode.MANGA_CLEAN,
+                enabled = enhanceSupported,
+                onClick = { Settings.imageEnhanceMode.value = ReaderImageEnhanceMode.MANGA_CLEAN.prefValue },
+                label = { Text(text = stringResource(id = R.string.image_enhance_manga)) },
             )
         }
         if (!enhanceSupported) {
@@ -93,11 +104,30 @@ fun ColorFilterSetting() = Column(modifier = Modifier.verticalScroll(rememberScr
     }
     AnimatedVisibility(visible = enhanceSupported && activeEnhanceMode != ReaderImageEnhanceMode.OFF) {
         val enhanceStrength = rememberIntPrefSliderState(Settings.imageEnhanceStrength, 10..100)
-        SliderChoice(
-            startSlot = { Text(text = stringResource(id = R.string.pref_image_enhance_strength)) },
-            endSlot = { RollingNumber(number = enhanceStrength.value, length = 3) },
-            state = enhanceStrength,
-        )
+        val compareInteraction = remember { MutableInteractionSource() }
+        val isComparing by compareInteraction.collectIsPressedAsState()
+        LaunchedEffect(isComparing) {
+            ReaderImageEnhancePreviewState.holdingOriginal = isComparing
+        }
+        DisposableEffect(Unit) {
+            onDispose {
+                ReaderImageEnhancePreviewState.holdingOriginal = false
+            }
+        }
+        Column {
+            SliderChoice(
+                startSlot = { Text(text = stringResource(id = R.string.pref_image_enhance_strength)) },
+                endSlot = { RollingNumber(number = enhanceStrength.value, length = 3) },
+                state = enhanceStrength,
+            )
+            OutlinedButton(
+                onClick = {},
+                interactionSource = compareInteraction,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(text = stringResource(id = R.string.image_enhance_hold_compare))
+            }
+        }
     }
     val customBrightness = Settings.customBrightness.asMutableState()
     SwitchChoice(

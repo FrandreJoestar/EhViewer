@@ -693,9 +693,11 @@
     <string name="download_duplicate_deleted_toast">已删除旧版本并保留新版</string>
     <string name="pref_image_enhance">画质增强 (GPU)</string>
     <string name="image_enhance_off">关闭</string>
-    <string name="image_enhance_sharpen">清晰锐化</string>
-    <string name="image_enhance_anime">动漫增强</string>
+    <string name="image_enhance_sharpen">FSR 超分</string>
+    <string name="image_enhance_anime">Anime4K 进阶</string>
+    <string name="image_enhance_manga">黑白漫洗图</string>
     <string name="pref_image_enhance_strength">增强强度</string>
+    <string name="image_enhance_hold_compare">按住对比原图</string>
     <string name="image_enhance_requires_android_13">需要 Android 13 及以上系统支持</string>
     <string name="pref_experimental_new_ui">实验性新版界面 (Beta)</string>
     <string name="pref_experimental_new_ui_summary">底部导航、画幅推荐搜索与新版详情页</string>

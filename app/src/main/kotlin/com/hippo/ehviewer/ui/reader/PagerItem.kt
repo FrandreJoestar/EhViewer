@@ -257,12 +257,14 @@ fun PagerItem(
                 val enhanceModeRaw by Settings.imageEnhanceMode.collectAsState()
                 val enhanceStrength by Settings.imageEnhanceStrength.collectAsState()
                 val enhanceMode = ReaderImageEnhanceMode.fromPrefValue(enhanceModeRaw)
+                val bypassEnhance = ReaderImageEnhancePreviewState.holdingOriginal
                 var drawnSize by remember { mutableStateOf(IntSize.Zero) }
                 val enhanceEffect = rememberImageEnhanceRenderEffect(
                     mode = enhanceMode,
                     strengthPercent = enhanceStrength,
                     drawnSize = drawnSize,
                     intrinsicSize = displayPainter.intrinsicSize,
+                    bypass = bypassEnhance,
                 )
                 Image(
                     // DrawablePainter <: RememberObserver

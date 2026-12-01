@@ -10,10 +10,12 @@ class ReaderImageEnhanceTest {
     @Test
     fun `fromPrefValue maps valid values and falls back to OFF on unknown value`() {
         assertEquals(ReaderImageEnhanceMode.OFF, ReaderImageEnhanceMode.fromPrefValue(0))
-        assertEquals(ReaderImageEnhanceMode.SHARPEN_CAS, ReaderImageEnhanceMode.fromPrefValue(1))
-        assertEquals(ReaderImageEnhanceMode.ANIME_ENHANCE, ReaderImageEnhanceMode.fromPrefValue(2))
+        assertEquals(ReaderImageEnhanceMode.FSR_UPSCALE, ReaderImageEnhanceMode.fromPrefValue(1))
+        assertEquals(ReaderImageEnhanceMode.ANIME4K_PRO, ReaderImageEnhanceMode.fromPrefValue(2))
+        assertEquals(ReaderImageEnhanceMode.MANGA_CLEAN, ReaderImageEnhanceMode.fromPrefValue(3))
         assertEquals(ReaderImageEnhanceMode.OFF, ReaderImageEnhanceMode.fromPrefValue(-1))
         assertEquals(ReaderImageEnhanceMode.OFF, ReaderImageEnhanceMode.fromPrefValue(99))
+        assertEquals(0..3, ReaderImageEnhanceMode.VALID_PREF_RANGE)
     }
 
     @Test
@@ -46,14 +48,60 @@ class ReaderImageEnhanceTest {
     }
 
     @Test
-    fun `agsl shaders declare required uniforms and valid entry points`() {
-        listOf(CAS_SHARPEN_AGSL, ANIME_ENHANCE_AGSL).forEach { shader ->
+    fun `buildEnhancePassSpecs constructs expected multipass pipelines and respects bypass`() {
+        assertTrue(buildEnhancePassSpecs(ReaderImageEnhanceMode.OFF, 65, 1080f, 1920f, 540f, 960f).isEmpty())
+        assertTrue(
+            buildEnhancePassSpecs(
+                ReaderImageEnhanceMode.ANIME4K_PRO,
+                65,
+                1080f,
+                1920f,
+                540f,
+                960f,
+                bypass = true,
+            ).isEmpty(),
+        )
+
+        val fsrPasses = buildEnhancePassSpecs(ReaderImageEnhanceMode.FSR_UPSCALE, 80, 1080f, 1920f, 540f, 960f)
+        assertEquals(listOf(FSR_EASU_AGSL, FSR_RCAS_AGSL), fsrPasses.map { it.shaderSource })
+        assertEquals(0.80f, fsrPasses[0].strength, 0.0001f)
+        assertEquals(2.0f, fsrPasses[0].texelStep, 0.0001f)
+
+        val animePasses = buildEnhancePassSpecs(ReaderImageEnhanceMode.ANIME4K_PRO, 100, 1080f, 1920f, 540f, 960f)
+        assertEquals(
+            listOf(ANIME4K_DENOISE_AGSL, ANIME4K_THINLINE_AGSL, FSR_RCAS_AGSL),
+            animePasses.map { it.shaderSource },
+        )
+        assertEquals(1.0f, animePasses[0].strength, 0.0001f)
+        assertEquals(0.72f, animePasses[2].strength, 0.0001f)
+
+        val mangaPasses = buildEnhancePassSpecs(ReaderImageEnhanceMode.MANGA_CLEAN, 50, 1080f, 1920f, 1080f, 1920f)
+        assertEquals(listOf(MANGA_CLEAN_AGSL, FSR_RCAS_AGSL), mangaPasses.map { it.shaderSource })
+        assertEquals(0.50f, mangaPasses[0].strength, 0.0001f)
+        assertEquals(0.325f, mangaPasses[1].strength, 0.0001f)
+        assertEquals(1.0f, mangaPasses[0].texelStep, 0.0001f)
+    }
+
+    @Test
+    fun `agsl shaders declare required uniforms valid entry points and balanced delimiters`() {
+        val shaders = listOf(
+            FSR_EASU_AGSL,
+            FSR_RCAS_AGSL,
+            ANIME4K_DENOISE_AGSL,
+            ANIME4K_THINLINE_AGSL,
+            MANGA_CLEAN_AGSL,
+        )
+        shaders.forEach { shader ->
             assertTrue(shader.contains("uniform shader content;"))
             assertTrue(shader.contains("uniform float strength;"))
             assertTrue(shader.contains("uniform float texelStep;"))
             assertTrue(shader.contains("half4 main(float2 fragCoord)"))
             assertFalse(shader.contains("void main"))
             assertFalse(shader.contains("texture2D"))
+            assertFalse(shader.contains("sampler2D"))
+            assertFalse(shader.contains("#version"))
+            assertEquals(shader.count { it == '{' }, shader.count { it == '}' })
+            assertEquals(shader.count { it == '(' }, shader.count { it == ')' })
         }
     }
 }

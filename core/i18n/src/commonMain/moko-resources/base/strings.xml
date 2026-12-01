@@ -711,9 +711,11 @@
     <string name="download_duplicate_deleted_toast">Old version deleted; new version kept</string>
     <string name="pref_image_enhance">Image enhancement (GPU)</string>
     <string name="image_enhance_off">Off</string>
-    <string name="image_enhance_sharpen">Crisp sharpen</string>
-    <string name="image_enhance_anime">Anime enhance</string>
+    <string name="image_enhance_sharpen">FSR upscale</string>
+    <string name="image_enhance_anime">Anime4K Pro</string>
+    <string name="image_enhance_manga">Manga clean</string>
     <string name="pref_image_enhance_strength">Strength</string>
+    <string name="image_enhance_hold_compare">Hold to compare original</string>
     <string name="image_enhance_requires_android_13">Requires Android 13 or higher</string>
     <string name="pref_experimental_new_ui">Experimental new UI (Beta)</string>
     <string name="pref_experimental_new_ui_summary">Bottom navigation, visual tag search &amp; redesigned details</string>

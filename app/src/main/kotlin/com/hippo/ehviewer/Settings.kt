@@ -231,7 +231,7 @@ object Settings : DataStorePreferences(null) {
                     pref[animatedPlaybackSpeed] = clamped
                 }
             }
-            if (pref[imageEnhanceMode] !in 0..2) {
+            if (pref[imageEnhanceMode] !in 0..3) {
                 pref[imageEnhanceMode] = 0
             }
             val enhanceStrength = pref[imageEnhanceStrength]
