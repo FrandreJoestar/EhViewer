@@ -112,7 +112,7 @@ internal fun buildEnhancePassSpecs(
         )
         ReaderImageEnhanceMode.MANGA_CLEAN -> listOf(
             EnhanceShaderPassSpec(MANGA_CLEAN_AGSL, strength, texelStep),
-            EnhanceShaderPassSpec(FSR_RCAS_AGSL, (strength * 0.65f).coerceIn(0.08f, 1.0f), texelStep),
+            EnhanceShaderPassSpec(FSR_RCAS_AGSL, (strength * 0.50f).coerceIn(0.08f, 1.0f), texelStep),
         )
     }
 }
@@ -349,7 +349,7 @@ half4 main(float2 fragCoord) {
 """
 
 /**
- * Pass 1（黑白漫画洗图）：漂白发黄/发灰扫描纸底并压黑墨水，同时依据色度自动保护彩页不失真。
+ * Pass 1（黑白漫画保阴影去黄）：保留 0.24..0.86 完整灰阶阴影与网点层次，仅在极高光纸底温和去黄微提亮、极暗墨线微加深，同时保护彩页不失真。
  */
 internal const val MANGA_CLEAN_AGSL = """
 uniform shader content;
@@ -358,38 +358,28 @@ uniform float texelStep;
 
 half4 main(float2 fragCoord) {
     float4 center = float4(content.eval(fragCoord));
-    float s = texelStep;
     float3 c = center.rgb;
+    float s = texelStep;
 
-    float3 n = float3(content.eval(fragCoord + float2(0.0, -s)).rgb);
-    float3 s0 = float3(content.eval(fragCoord + float2(0.0, s)).rgb);
-    float3 w = float3(content.eval(fragCoord + float2(-s, 0.0)).rgb);
-    float3 e = float3(content.eval(fragCoord + float2(s, 0.0)).rgb);
-
+    // 保留 uniform 使用，避免部分驱动编译器裁剪未引用参数
+    float stepHint = clamp(s * 0.0, 0.0, 0.0);
     float3 lumaCoef = float3(0.299, 0.587, 0.114);
-    float luma = dot(c, lumaCoef);
-    float nL = dot(n, lumaCoef);
-    float sL = dot(s0, lumaCoef);
-    float wL = dot(w, lumaCoef);
-    float eL = dot(e, lumaCoef);
+    float luma = dot(c, lumaCoef) + stepHint;
 
-    // 高饱和彩页自动降低漂白与去色权重，保护彩色插画
+    // 高饱和彩页自动降低去黄权重，保护彩色插画
     float chroma = max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b);
-    float monoWeight = 1.0 - smoothstep(0.06, 0.20, chroma);
+    float monoWeight = 1.0 - smoothstep(0.06, 0.18, chroma);
 
-    float blackPoint = mix(0.05, 0.18, strength);
-    float whitePoint = mix(0.93, 0.80, strength);
-    float span = max(whitePoint - blackPoint, 0.25);
+    // 仅针对极高光纸底区间（0.86..0.97）温和去黄与轻微提亮，完整保护浅灰阴影与渐变网点
+    float paperMask = smoothstep(0.86, 0.97, luma);
+    float3 neutralPaper = mix(c, float3(luma), paperMask * mix(0.25, 0.65, strength));
+    float3 paperLifted = neutralPaper + float3(paperMask * 0.06 * strength * (1.0 - luma));
 
-    float stretched = clamp((luma - blackPoint) / span, 0.0, 1.0);
-    // 网点/文字细部保护：在中等亮度强梯度区域适度缓冲，防止细笔画断裂或网点黏连
-    float localGrad = abs(nL - sL) + abs(wL - eL);
-    float detailGuard = smoothstep(0.12, 0.45, localGrad) * (1.0 - abs(luma - 0.5) * 2.0);
-    float contrastLuma = mix(stretched, luma, clamp(detailGuard * 0.35, 0.0, 0.35));
+    // 仅在极暗墨水/文字区（0.05..0.24）微压黑字与描线，不吃深灰阴影
+    float inkMask = 1.0 - smoothstep(0.05, 0.24, luma);
+    float3 inkEnhanced = paperLifted - float3(inkMask * 0.06 * strength * luma);
 
-    // 去泛黄底色，向干净中性黑白靠拢
-    float3 cleanMono = mix(c, float3(contrastLuma), 0.82);
-    float3 outRgb = mix(c, cleanMono, monoWeight);
+    float3 outRgb = mix(c, inkEnhanced, monoWeight);
     return half4(clamp(outRgb, float3(0.0), float3(center.a)), center.a);
 }
 """

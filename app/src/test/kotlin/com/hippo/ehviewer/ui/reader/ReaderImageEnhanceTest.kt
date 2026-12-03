@@ -78,7 +78,7 @@ class ReaderImageEnhanceTest {
         val mangaPasses = buildEnhancePassSpecs(ReaderImageEnhanceMode.MANGA_CLEAN, 50, 1080f, 1920f, 1080f, 1920f)
         assertEquals(listOf(MANGA_CLEAN_AGSL, FSR_RCAS_AGSL), mangaPasses.map { it.shaderSource })
         assertEquals(0.50f, mangaPasses[0].strength, 0.0001f)
-        assertEquals(0.325f, mangaPasses[1].strength, 0.0001f)
+        assertEquals(0.25f, mangaPasses[1].strength, 0.0001f)
         assertEquals(1.0f, mangaPasses[0].texelStep, 0.0001f)
     }
 
