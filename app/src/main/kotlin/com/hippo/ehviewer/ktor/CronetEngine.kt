@@ -25,14 +25,15 @@ import io.ktor.util.flattenForEach
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.InternalAPI
 import io.ktor.utils.io.pool.DirectByteBufferPool
-import io.ktor.utils.io.pool.useInstance
 import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writer
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.consumeEach
@@ -64,6 +65,7 @@ class CronetEngine(override val config: CronetConfig) : HttpClientEngineBase("Cr
         val callback = object : UrlRequest.Callback {
             // 有界缓冲避免唯一单线程 executor 因消费端取消而被 trySendBlocking 永久阻塞死锁
             val chunkChan = Channel<ByteBuffer>(capacity = 1)
+            val terminalSignal = CompletableDeferred<Unit>()
             override fun onRedirectReceived(request: UrlRequest, info: UrlResponseInfo, newLocationUrl: String) {
                 continuation.resume(
                     info.toHttpResponseData(
@@ -71,6 +73,7 @@ class CronetEngine(override val config: CronetConfig) : HttpClientEngineBase("Cr
                         callContext = callContext,
                     ),
                 )
+                request.cancel()
             }
 
             override fun onResponseStarted(request: UrlRequest, info: UrlResponseInfo) {
@@ -79,18 +82,29 @@ class CronetEngine(override val config: CronetConfig) : HttpClientEngineBase("Cr
                         requestTime = requestTime,
                         callContext = callContext,
                         responseBody = writer(callContext.job) {
+                            val buffer = pool.borrow()
+                            val recycled = AtomicBoolean(false)
+                            fun recycleOnce() {
+                                if (recycled.compareAndSet(false, true)) {
+                                    pool.recycle(buffer)
+                                }
+                            }
                             try {
-                                pool.useInstance {
-                                    request.read(it)
-                                    chunkChan.consumeEach { buffer ->
-                                        buffer.flip()
-                                        channel.writeFully(buffer)
-                                        buffer.clear()
-                                        request.read(buffer)
-                                    }
+                                request.read(buffer)
+                                chunkChan.consumeEach { chunk ->
+                                    chunk.flip()
+                                    channel.writeFully(chunk)
+                                    chunk.clear()
+                                    request.read(chunk)
                                 }
                             } finally {
                                 chunkChan.close()
+                                // 等待 Cronet 终态回调后再归还池中，防止取消请求时底层线程仍向该 DirectByteBuffer 写入
+                                if (terminalSignal.isCompleted) {
+                                    recycleOnce()
+                                } else {
+                                    terminalSignal.invokeOnCompletion { recycleOnce() }
+                                }
                             }
                         }.channel,
                     ),
@@ -104,10 +118,12 @@ class CronetEngine(override val config: CronetConfig) : HttpClientEngineBase("Cr
             }
 
             override fun onSucceeded(request: UrlRequest, info: UrlResponseInfo) {
+                terminalSignal.complete(Unit)
                 chunkChan.close()
             }
 
             override fun onFailed(request: UrlRequest, info: UrlResponseInfo?, error: HttpException) {
+                terminalSignal.complete(Unit)
                 if (continuation.isActive) {
                     continuation.resumeWithException(error)
                 } else {
@@ -117,6 +133,7 @@ class CronetEngine(override val config: CronetConfig) : HttpClientEngineBase("Cr
 
             override fun onCanceled(request: UrlRequest, info: UrlResponseInfo?) {
                 val cancelCause = CancellationException("Cronet request canceled")
+                terminalSignal.complete(Unit)
                 if (continuation.isActive) {
                     continuation.cancel(cancelCause)
                 }
@@ -168,7 +185,13 @@ private fun OutgoingContent.toUploadDataProvider() = when (this) {
         val buffer = ByteBuffer.wrap(bytes()).slice()
         override fun getLength() = buffer.limit().toLong()
         override fun read(uploadDataSink: UploadDataSink, byteBuffer: ByteBuffer) {
-            byteBuffer.put(buffer)
+            val toCopy = minOf(byteBuffer.remaining(), buffer.remaining())
+            if (toCopy > 0) {
+                val slice = buffer.slice()
+                slice.limit(toCopy)
+                byteBuffer.put(slice)
+                buffer.position(buffer.position() + toCopy)
+            }
             uploadDataSink.onReadSucceeded(false)
         }
         override fun rewind(uploadDataSink: UploadDataSink) {

@@ -1,5 +1,6 @@
 package com.hippo.ehviewer.coil
 
+import coil3.Extras
 import coil3.ImageLoader
 import coil3.asImage
 import coil3.decode.ByteBufferMetadata
@@ -9,6 +10,7 @@ import coil3.decode.DecodeUtils
 import coil3.decode.Decoder
 import coil3.decode.ImageSource
 import coil3.fetch.SourceFetchResult
+import coil3.getExtra
 import coil3.gif.isAnimatedWebP
 import coil3.request.Options
 import coil3.size.Dimension
@@ -16,6 +18,15 @@ import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import okio.FileSystem
+
+private val DISABLE_ANIMATED_WEBP_DECODE_KEY = Extras.Key(default = false)
+
+/**
+ * 标记当前请求禁用 [AnimatedWebPDecoder]，退回静态首帧解码以安全进入内存缓存。
+ */
+fun coil3.request.ImageRequest.Builder.disableAnimatedWebPDecode(disable: Boolean = true) = apply {
+    extras[DISABLE_ANIMATED_WEBP_DECODE_KEY] = disable
+}
 
 /**
  * WebP 动图解码器，会将目标绘制尺寸透传给 [AnimatedWebPDrawable] 以支持缩略图降采样。
@@ -35,7 +46,7 @@ class AnimatedWebPDecoder(
             result: SourceFetchResult,
             options: Options,
             imageLoader: ImageLoader,
-        ) = if (DecodeUtils.isAnimatedWebP(result.source.source())) {
+        ) = if (!options.getExtra(DISABLE_ANIMATED_WEBP_DECODE_KEY) && DecodeUtils.isAnimatedWebP(result.source.source())) {
             val targetWidth = (options.size.width as? Dimension.Pixels)?.px
             val targetHeight = (options.size.height as? Dimension.Pixels)?.px
             result.source.toByteBufferOrNull()?.let {

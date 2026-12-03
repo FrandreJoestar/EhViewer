@@ -83,4 +83,20 @@ class AnimatedWebPPlaybackClockTest {
         // 再过 20ms 推进 30ms -> 60ms
         assertEquals(60, clock.advanceTo(tResume + 20_000_000L))
     }
+
+    @Test
+    fun `shouldStopAnimatedWebPAfterCycle treats loopCount 0 as infinite unless playOnce`() {
+        // WebP 规范 loopCount=0 表示无限循环：非 playOnce 时首轮结束不能停止
+        assertFalse(shouldStopAnimatedWebPAfterCycle(loopForever = false, playOnce = false, loopCount = 0, currentLoop = 0))
+        assertFalse(shouldStopAnimatedWebPAfterCycle(loopForever = false, playOnce = false, loopCount = 0, currentLoop = 5))
+
+        // playOnce 模式优先停止
+        assertTrue(shouldStopAnimatedWebPAfterCycle(loopForever = false, playOnce = true, loopCount = 0, currentLoop = 0))
+        // loopForever 模式永不停止（即便是 playOnce 或达到 loopCount）
+        assertFalse(shouldStopAnimatedWebPAfterCycle(loopForever = true, playOnce = true, loopCount = 2, currentLoop = 1))
+
+        // 有限次循环（例如 loopCount=2）第 1 轮不停止，第 2 轮结束时停止
+        assertFalse(shouldStopAnimatedWebPAfterCycle(loopForever = false, playOnce = false, loopCount = 2, currentLoop = 0))
+        assertTrue(shouldStopAnimatedWebPAfterCycle(loopForever = false, playOnce = false, loopCount = 2, currentLoop = 1))
+    }
 }

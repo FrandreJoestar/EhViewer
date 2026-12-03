@@ -98,6 +98,16 @@ internal fun unpackFrameTimestamp(packed: Long): Int = packed.toInt()
 internal fun unpackFrameWrapped(packed: Long): Boolean = ((packed ushr 32) and 1L) != 0L
 
 /**
+ * 判断一轮播放结束后是否应当停止；WebP 规范中 `loopCount == 0` 表示无限循环。
+ */
+internal fun shouldStopAnimatedWebPAfterCycle(
+    loopForever: Boolean,
+    playOnce: Boolean,
+    loopCount: Int,
+    currentLoop: Int,
+): Boolean = !loopForever && (playOnce || (loopCount > 0 && currentLoop + 1 >= loopCount))
+
+/**
  * 基于 VSync 单调时钟的动图绝对媒体时间轴控制器，消除帧解码抖动引起的累积漂移并支持动态倍速。
  */
 internal class AnimatedWebPClock(initialSpeed: Float = 1f) {
@@ -221,8 +231,13 @@ class AnimatedWebPDrawable(
 
     @Volatile
     private var running = false
+    @Volatile
     private var completed = false
+    private var pausedByVisibility = false
     private var currentLoop = 0
+
+    val isCompleted: Boolean
+        get() = completed
 
     private val clock = AnimatedWebPClock()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -347,6 +362,11 @@ class AnimatedWebPDrawable(
     }
 
     override fun stop() {
+        pausedByVisibility = false
+        pauseInternal()
+    }
+
+    private fun pauseInternal() {
         if (!running) return
         running = false
         synchronized(stateLock) {
@@ -379,23 +399,55 @@ class AnimatedWebPDrawable(
         val changed = super.setVisible(visible, restart)
         if (visible) {
             if (restart) {
+                pausedByVisibility = false
                 restart()
+            } else if (pausedByVisibility && !completed && !closed.get()) {
+                pausedByVisibility = false
+                start()
             }
         } else {
-            stop()
+            if (running) {
+                pausedByVisibility = true
+                pauseInternal()
+            }
         }
         return changed
     }
 
     override fun close() {
-        if (!closed.compareAndSet(false, true)) return
+        closeInternal(onReleased = null)
+    }
+
+    /**
+     * 关闭动画并在原生解码器资源销毁完成后触发 [onReleased]，保证底层零拷贝内存缓冲不被提前释放。
+     */
+    fun closeAndRelease(onReleased: () -> Unit) {
+        closeInternal(onReleased = onReleased)
+    }
+
+    private fun closeInternal(onReleased: (() -> Unit)?) {
+        if (!closed.compareAndSet(false, true)) {
+            if (onReleased != null) {
+                CoroutineScope(decodeDispatcher).launch {
+                    runCatching { onReleased() }
+                }
+            }
+            return
+        }
         running = false
+        pausedByVisibility = false
         scope.cancel()
-        // 先在主线程摘除 Choreographer 回调确保不再触发新的 draw()，再异步释放原生资源
         postToMain {
             Choreographer.getInstance().removeFrameCallback(vsyncCallback)
-            CoroutineScope(decodeDispatcher).launch {
+        }
+        // 直接排入串行 decodeDispatcher 队列尾部，等待正在执行的原生解码退出后再销毁解码器与释放外部缓冲
+        CoroutineScope(decodeDispatcher).launch {
+            try {
                 releaseNativeResources()
+            } finally {
+                if (onReleased != null) {
+                    runCatching { onReleased() }
+                }
             }
         }
     }
@@ -429,8 +481,12 @@ class AnimatedWebPDrawable(
                 if (nextSlot.wrappedFromPrev) {
                     if (mediaMs < currentEndMs) break
 
-                    val shouldStopAfterCycle =
-                        !loopForever && (playOnce || loopCount == 0 || currentLoop + 1 >= loopCount)
+                    val shouldStopAfterCycle = shouldStopAnimatedWebPAfterCycle(
+                        loopForever = loopForever,
+                        playOnce = playOnce,
+                        loopCount = loopCount,
+                        currentLoop = currentLoop,
+                    )
                     if (shouldStopAfterCycle) {
                         completed = true
                         running = false

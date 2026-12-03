@@ -119,8 +119,12 @@ class Image private constructor(image: CoilImage, private val src: ImageSource) 
     private fun recycle() {
         when (val image = innerImage!!) {
             is DrawableImage -> {
-                (image.drawable as? AnimatedWebPDrawable)?.close()
-                src.close()
+                val webp = image.drawable as? AnimatedWebPDrawable
+                if (webp != null) {
+                    webp.closeAndRelease { src.close() }
+                } else {
+                    src.close()
+                }
             }
             is BitmapImage -> image.bitmap.recycle()
         }

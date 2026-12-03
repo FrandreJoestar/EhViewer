@@ -34,6 +34,7 @@ import com.ehviewer.core.database.model.DownloadInfo
 import com.google.accompanist.drawablepainter.DrawablePainter
 import com.hippo.ehviewer.coil.AnimatedWebPDrawable
 import com.hippo.ehviewer.coil.SpeedGifDrawable
+import com.hippo.ehviewer.coil.disableAnimatedWebPDecode
 import com.hippo.ehviewer.download.LocalGalleryScanner
 import com.hippo.ehviewer.download.downloadDir
 import com.hippo.ehviewer.download.isAnimatedImageFile
@@ -133,6 +134,7 @@ fun AnimatedPreviewImage(
                     builder.crossfade(false)
                     builder.memoryCachePolicy(CachePolicy.DISABLED)
                 } else {
+                    builder.disableAnimatedWebPDecode(true)
                     builder.crossfade(150)
                     builder.memoryCacheKey("$sceneTag:$cacheKey")
                 }

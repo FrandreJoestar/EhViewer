@@ -268,6 +268,15 @@ static int archive_get_ctx(archive_ctx **ctxptr, int idx) {
     if (ret != idx) {
         ret = archive_errno(ctx->arc);
         LOGE("Skip to index failed: %s", archive_error_string(ctx->arc));
+        pthread_mutex_lock(&ctx_pool_mutex);
+        if (ctx_pool) {
+            for (int i = 0; i < CTX_POOL_SIZE; i++) {
+                if (ctx_pool[i] == ctx) {
+                    ctx_pool[i] = NULL;
+                }
+            }
+        }
+        pthread_mutex_unlock(&ctx_pool_mutex);
         archive_release_ctx(ctx);
         return ret;
     }
@@ -334,6 +343,9 @@ JNIEXPORT jobject JNICALL
 Java_com_hippo_ehviewer_jni_ArchiveKt_extractToByteBuffer(JNIEnv *env, jclass thiz, jint index) {
     EH_UNUSED(env);
     EH_UNUSED(thiz);
+    if (!entries || index < 0 || (size_t) index >= entryCount) {
+        return 0;
+    }
     entry *entry = &entries[index];
     ssize_t size = entry->size;
     if (entry->addr) {
@@ -388,6 +400,8 @@ Java_com_hippo_ehviewer_jni_ArchiveKt_closeArchive(JNIEnv *env, jclass thiz) {
         free(entries);
         entries = NULL;
     }
+    entryCount = 0;
+    archiveSize = 0;
 }
 
 JNIEXPORT jboolean JNICALL
@@ -400,14 +414,22 @@ Java_com_hippo_ehviewer_jni_ArchiveKt_needPassword(JNIEnv *env, jclass thiz) {
 JNIEXPORT jboolean JNICALL
 Java_com_hippo_ehviewer_jni_ArchiveKt_providePassword(JNIEnv *env, jclass thiz, jstring str) {
     EH_UNUSED(thiz);
+    if (!str) return false;
+    const char *utfPass = (*env)->GetStringUTFChars(env, str, NULL);
+    if (!utfPass) return false;
+    size_t utfLen = strlen(utfPass);
+    char *newPass = realloc(passwd, utfLen + 1);
+    if (!newPass) {
+        (*env)->ReleaseStringUTFChars(env, str, utfPass);
+        return false;
+    }
+    passwd = newPass;
+    memcpy(passwd, utfPass, utfLen + 1);
+    (*env)->ReleaseStringUTFChars(env, str, utfPass);
     struct archive_entry *entry;
-    archive_ctx *ctx;
+    archive_ctx *ctx = archive_alloc_ctx();
+    if (!ctx) return false;
     jboolean ret = true;
-    int len = (*env)->GetStringUTFLength(env, str);
-    passwd = realloc(passwd, len + 1);
-    (*env)->GetStringUTFRegion(env, str, 0, len, passwd);
-    passwd[len] = 0;
-    ctx = archive_alloc_ctx();
     char tmpBuf[4096];
     while (archive_read_next_header(ctx->arc, &entry) == ARCHIVE_OK) {
         if (!archive_entry_is_playable(entry))
@@ -426,9 +448,12 @@ Java_com_hippo_ehviewer_jni_ArchiveKt_providePassword(JNIEnv *env, jclass thiz, 
 
 JNIEXPORT jstring JNICALL
 Java_com_hippo_ehviewer_jni_ArchiveKt_getExtension(JNIEnv *env, jclass thiz, jint index) {
-    EH_UNUSED(env);
     EH_UNUSED(thiz);
-    const char *ext = strrchr(entries[index].filename, '.') + 1;
+    if (!entries || index < 0 || (size_t) index >= entryCount) {
+        return (*env)->NewStringUTF(env, "");
+    }
+    const char *dot = strrchr(entries[index].filename, '.');
+    const char *ext = dot ? (dot + 1) : "";
     return (*env)->NewStringUTF(env, ext);
 }
 
@@ -436,6 +461,9 @@ JNIEXPORT jboolean JNICALL
 Java_com_hippo_ehviewer_jni_ArchiveKt_extractToFd(JNIEnv *env, jclass thiz, jint index, jint fd) {
     EH_UNUSED(env);
     EH_UNUSED(thiz);
+    if (!entries || index < 0 || (size_t) index >= entryCount) {
+        return JNI_FALSE;
+    }
     index = entries[index].index;
     archive_ctx *ctx = NULL;
     int ret;
@@ -474,7 +502,12 @@ Java_com_hippo_ehviewer_jni_ArchiveKt_archiveFdBatch(JNIEnv *env, jclass clazz, 
     }
     struct stat st;
     char buff[8192];
-    jint fdBatch[size];
+    jint *fdBatch = malloc((size_t) size * sizeof(jint));
+    if (!fdBatch) {
+        archive_entry_free(entry);
+        archive_write_free(arc);
+        return JNI_FALSE;
+    }
     (*env)->GetIntArrayRegion(env, fd_batch, 0, size, fdBatch);
     bool ok = archive_write_set_format_zip(arc) == ARCHIVE_OK &&
               archive_write_zip_set_compression_store(arc) == ARCHIVE_OK &&
@@ -529,6 +562,7 @@ Java_com_hippo_ehviewer_jni_ArchiveKt_archiveFdBatch(JNIEnv *env, jclass clazz, 
         }
         archive_entry_clear(entry);
     }
+    free(fdBatch);
     archive_entry_free(entry);
     if (archive_write_close(arc) != ARCHIVE_OK) {
         ok = false;

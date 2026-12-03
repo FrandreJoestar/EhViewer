@@ -177,6 +177,9 @@ fun PagerItem(
                                 displayDrawable.playOnce = false
                                 displayDrawable.loopForever = false
                                 displayDrawable.onAnimationEnd = null
+                                if (displayDrawable.isCompleted) {
+                                    displayDrawable.restart()
+                                }
                             }
                         }
                         return@LaunchedEffect
