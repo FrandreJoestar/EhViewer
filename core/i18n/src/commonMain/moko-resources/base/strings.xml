@@ -768,5 +768,8 @@
     <string name="search_filter_max_pages">Max pages</string>
     <string name="download_quick_random">Random</string>
     <string name="subscription_go_my_tags">Manage My Tags</string>
+    <string name="search_history_title">Search history</string>
+    <string name="search_filter_select_all">Select all</string>
+    <string name="search_filter_clear_all">Clear</string>
     <!-- Tachiyomi Reader End-->
 </resources>

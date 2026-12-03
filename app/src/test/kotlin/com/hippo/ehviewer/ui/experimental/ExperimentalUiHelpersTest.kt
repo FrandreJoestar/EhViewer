@@ -7,18 +7,44 @@ import com.hippo.ehviewer.ui.main.AdvanceTable
 import com.hippo.ehviewer.ui.screen.excludePinnedGallery
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExperimentalUiHelpersTest {
 
     @Test
-    fun `ExperimentalSearchFilterState builds advance mask and builder accurately`() {
+    fun `ExperimentalSearchFilterState defaults to all categories checked and ANY language`() {
         val initial = ExperimentalSearchFilterState()
+        assertTrue(initial.isAllCategoriesSelected)
+        assertTrue(initial.isCategoryChecked(EhUtils.DOUJINSHI))
+        assertTrue(initial.isCategoryChecked(EhUtils.MANGA))
+        assertTrue(initial.isCategoryChecked(EhUtils.NON_H))
+        assertEquals(LANGUAGE_FILTER_ANY, initial.languageIndex)
+        assertNotEquals(LANGUAGE_FILTER_ANY, LANGUAGE_FILTER_JAPANESE_RAW)
         assertEquals(0, initial.activeCount())
         assertEquals(0, initial.toAdvanceSearchMask())
 
+        // 默认全选下不限定 f_cats（传递 EhUtils.NONE）
+        val defaultBuilder = initial.buildListUrlBuilder(" ")
+        assertEquals(EhUtils.NONE, defaultBuilder.category)
+        assertNull(defaultBuilder.keyword)
+    }
+
+    @Test
+    fun `ExperimentalSearchFilterState toggles exclusion and builds advance mask accurately`() {
+        val initial = ExperimentalSearchFilterState()
+        // 从默认全选取消「同人志」，等价于只排除了同人志
+        val excludedDoujinshi = initial.toggleCategory(EhUtils.DOUJINSHI)
+        assertFalse(excludedDoujinshi.isAllCategoriesSelected)
+        assertFalse(excludedDoujinshi.isCategoryChecked(EhUtils.DOUJINSHI))
+        assertTrue(excludedDoujinshi.isCategoryChecked(EhUtils.MANGA))
+        assertEquals(1, excludedDoujinshi.activeCount())
+
+        // 清空后只选「同人志 + 漫画」并配置其他条件
         val configured = initial
+            .clearCategories()
             .toggleCategory(EhUtils.DOUJINSHI)
             .toggleCategory(EhUtils.MANGA)
             .copy(
@@ -46,6 +72,24 @@ class ExperimentalUiHelpersTest {
         assertEquals(60, builder.pageTo)
         assertEquals(AdvanceTable.STO or AdvanceTable.SFL, builder.advanceSearch)
         assertEquals("blue archive other:animated$", builder.keyword)
+
+        val restoredAll = configured.selectAllCategories()
+        assertTrue(restoredAll.isAllCategoriesSelected)
+    }
+
+    @Test
+    fun `ExperimentalSearchFilterState distinguishes Japanese raw from Any and preserves non-null keyword for language`() {
+        val japaneseOnly = ExperimentalSearchFilterState(languageIndex = LANGUAGE_FILTER_JAPANESE_RAW)
+        assertEquals(1, japaneseOnly.activeCount())
+        val jaBuilder = japaneseOnly.buildListUrlBuilder("")
+        assertEquals(-1, jaBuilder.language)
+        assertEquals("-language:translated", jaBuilder.keyword)
+
+        val chineseIdx = findLanguageFilterIndex("chinese").coerceAtLeast(0)
+        val chineseOnly = ExperimentalSearchFilterState(languageIndex = chineseIdx)
+        val zhBuilder = chineseOnly.buildListUrlBuilder("")
+        assertEquals(chineseIdx, zhBuilder.language)
+        assertEquals("", zhBuilder.keyword)
     }
 
     @Test

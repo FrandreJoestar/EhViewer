@@ -728,6 +728,9 @@
     <string name="pref_image_enhance_strength">增強強度</string>
     <string name="image_enhance_hold_compare">按住對比原圖</string>
     <string name="image_enhance_requires_android_13">需要 Android 13 及以上系統支援</string>
+    <string name="search_history_title">搜尋紀錄</string>
+    <string name="search_filter_select_all">全選</string>
+    <string name="search_filter_clear_all">清空</string>
     <!-- Tachiyomi Reader End-->
 </resources>
 

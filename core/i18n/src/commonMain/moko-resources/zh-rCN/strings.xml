@@ -750,5 +750,8 @@
     <string name="search_filter_max_pages">最大页数</string>
     <string name="download_quick_random">随机阅读</string>
     <string name="subscription_go_my_tags">前往订阅我的标签</string>
+    <string name="search_history_title">搜索记录</string>
+    <string name="search_filter_select_all">全选</string>
+    <string name="search_filter_clear_all">清空</string>
     <!-- Tachiyomi Reader End-->
 </resources>

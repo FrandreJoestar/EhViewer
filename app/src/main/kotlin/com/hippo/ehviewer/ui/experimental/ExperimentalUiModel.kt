@@ -58,12 +58,15 @@ internal fun shouldShowExperimentalBottomBar(
     return baseRoute in topLevelRoutes || currentRoute in topLevelRoutes
 }
 
+const val LANGUAGE_FILTER_ANY: Int = -1
+const val LANGUAGE_FILTER_JAPANESE_RAW: Int = -2
+
 /**
  * 搜索页高级筛选状态（完整映射 EhViewer 原生分类位掩码、语言、星级、页数范围与 AdvanceTable）。
  */
 data class ExperimentalSearchFilterState(
-    val categoryMask: Int = EhUtils.NONE,
-    val languageIndex: Int = -1,
+    val categoryMask: Int = EhUtils.ALL_CATEGORY,
+    val languageIndex: Int = LANGUAGE_FILTER_ANY,
     val minRating: Int = 0,
     val fromPage: Int = 0,
     val toPage: Int = 0,
@@ -74,19 +77,25 @@ data class ExperimentalSearchFilterState(
     val disableUploaderFilter: Boolean = false,
     val disableTagFilter: Boolean = false,
 ) {
+    val isAllCategoriesSelected: Boolean
+        get() = (categoryMask and EhUtils.ALL_CATEGORY) == EhUtils.ALL_CATEGORY
+
     fun isCategoryChecked(bit: Int): Boolean =
         categoryMask != EhUtils.NONE && (categoryMask and bit) != 0
 
     fun toggleCategory(bit: Int): ExperimentalSearchFilterState {
         val base = if (categoryMask == EhUtils.NONE) 0 else categoryMask
-        val next = base xor bit
-        return copy(categoryMask = if (next == 0) EhUtils.NONE else next)
+        return copy(categoryMask = base xor bit)
     }
+
+    fun selectAllCategories(): ExperimentalSearchFilterState = copy(categoryMask = EhUtils.ALL_CATEGORY)
+
+    fun clearCategories(): ExperimentalSearchFilterState = copy(categoryMask = 0)
 
     fun activeCount(): Int {
         var count = 0
-        if (categoryMask != EhUtils.NONE && categoryMask != EhUtils.ALL_CATEGORY) count++
-        if (languageIndex >= 0) count++
+        if (categoryMask != EhUtils.ALL_CATEGORY && categoryMask != EhUtils.NONE && categoryMask != 0) count++
+        if (languageIndex != LANGUAGE_FILTER_ANY) count++
         if (minRating > 0) count++
         if (fromPage > 0 || toPage > 0) count++
         if (onlyAnimated) count++
@@ -110,17 +119,26 @@ data class ExperimentalSearchFilterState(
 
     fun buildListUrlBuilder(rawKeyword: String): ListUrlBuilder {
         val trimmed = rawKeyword.trim()
-        val finalKeyword = if (onlyAnimated && !trimmed.contains("animated", ignoreCase = true)) {
+        val withAnimated = if (onlyAnimated && !trimmed.contains("animated", ignoreCase = true)) {
             if (trimmed.isEmpty()) "other:animated$" else "$trimmed other:animated$"
         } else {
             trimmed
         }
+        val hasExplicitLang = "gid:" in withAnimated || "l:" in withAnimated || "language:" in withAnimated
+        val withJapanese = if (languageIndex == LANGUAGE_FILTER_JAPANESE_RAW && !hasExplicitLang) {
+            if (withAnimated.isEmpty()) "-language:translated" else "$withAnimated -language:translated"
+        } else {
+            withAnimated
+        }
+        val builderLanguage = if (languageIndex >= 0) languageIndex else -1
+        val finalKeyword = if (builderLanguage >= 0) withJapanese else withJapanese.ifEmpty { null }
+        val effectiveCategory = if (categoryMask == EhUtils.ALL_CATEGORY || categoryMask == 0) EhUtils.NONE else categoryMask
         val advMask = toAdvanceSearchMask()
         return ListUrlBuilder(
             mode = MODE_NORMAL,
-            category = categoryMask,
-            keyword = finalKeyword.ifEmpty { null },
-            language = languageIndex,
+            category = effectiveCategory,
+            keyword = finalKeyword,
+            language = builderLanguage,
             advanceSearch = if (advMask == 0) -1 else advMask,
             minRating = if (minRating in 2..5) minRating else -1,
             pageFrom = if (fromPage > 0) fromPage else -1,

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +52,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -76,6 +77,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,7 +87,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -97,9 +98,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.ehviewer.core.database.model.QuickSearch
+import com.ehviewer.core.database.model.Search
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.util.withIOContext
+import com.ehviewer.core.util.withUIContext
+import com.hippo.ehviewer.EhApplication.Companion.searchDatabase
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhUtils
@@ -109,6 +113,8 @@ import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.ImageSearchScreenDestination
 import com.hippo.ehviewer.ui.experimental.ExperimentalNavEvents
 import com.hippo.ehviewer.ui.experimental.ExperimentalSearchFilterState
+import com.hippo.ehviewer.ui.experimental.LANGUAGE_FILTER_ANY
+import com.hippo.ehviewer.ui.experimental.LANGUAGE_FILTER_JAPANESE_RAW
 import com.hippo.ehviewer.ui.experimental.RecommendTabMode
 import com.hippo.ehviewer.ui.experimental.RecommendedTagItem
 import com.hippo.ehviewer.ui.experimental.findLanguageFilterIndex
@@ -116,6 +122,7 @@ import com.hippo.ehviewer.ui.main.requestOf
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import moe.tarsin.navigate
@@ -147,10 +154,17 @@ fun AnimatedVisibilityScope.ExperimentalSearchScreen(
     var filterState by remember { mutableStateOf(ExperimentalSearchFilterState()) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showQuickSearchSheet by remember { mutableStateOf(false) }
+    var historyRevision by remember { mutableIntStateOf(0) }
+    val ioScope = rememberCoroutineScope { Dispatchers.IO }
 
     val quickSearches by produceState<List<QuickSearch>>(emptyList(), showQuickSearchSheet) {
         if (showQuickSearchSheet) {
             value = withIOContext { EhDB.getAllQuickSearch() }
+        }
+    }
+    val searchHistory by produceState<List<String>>(emptyList(), showFilterSheet, queryText, historyRevision) {
+        if (showFilterSheet) {
+            value = withIOContext { searchDatabase.searchDao().suggestions(queryText.trim(), 20) }
         }
     }
     val nonHMode by Settings.nonHMode.collectAsState()
@@ -193,15 +207,22 @@ fun AnimatedVisibilityScope.ExperimentalSearchScreen(
     }
 
     val zhIdx = remember { findLanguageFilterIndex("chinese") }
-    val jaIdx = remember { findLanguageFilterIndex("japanese") }
     val enIdx = remember { findLanguageFilterIndex("english") }
 
     fun executeSearch(
         keywordOverride: String? = null,
         pinnedGallery: BaseGalleryInfo? = null,
     ) {
-        val q = keywordOverride ?: queryText
-        val lub = filterState.buildListUrlBuilder(q)
+        val raw = (keywordOverride ?: queryText).trim()
+        if (raw.isNotEmpty()) {
+            ioScope.launch {
+                val dao = searchDatabase.searchDao()
+                dao.deleteQuery(raw)
+                dao.insert(Search(System.currentTimeMillis(), raw))
+                withUIContext { historyRevision++ }
+            }
+        }
+        val lub = filterState.buildListUrlBuilder(raw)
         navigate(lub.asDst(pinnedGallery))
     }
 
@@ -210,7 +231,7 @@ fun AnimatedVisibilityScope.ExperimentalSearchScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        // 顶部药丸输入栏
+        // 顶部药丸搜索栏：点击搜索区域直接打开「搜索记录 + 全部筛选」融合面板
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -225,34 +246,32 @@ fun AnimatedVisibilityScope.ExperimentalSearchScreen(
                     .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (queryText.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.gallery_list_search_bar_hint_e_hentai),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    BasicTextField(
-                        value = queryText,
-                        onValueChange = { queryText = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { executeSearch() }),
-                        modifier = Modifier.fillMaxWidth(),
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { showFilterSheet = true },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = queryText.ifEmpty {
+                            stringResource(R.string.gallery_list_search_bar_hint_e_hentai)
+                        },
+                        color = if (queryText.isEmpty()) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (queryText.isNotEmpty()) {
@@ -371,19 +390,18 @@ fun AnimatedVisibilityScope.ExperimentalSearchScreen(
             item {
                 val langLabel = when (filterState.languageIndex) {
                     zhIdx -> "中文"
-                    jaIdx -> "日本語"
+                    LANGUAGE_FILTER_JAPANESE_RAW -> "日本語"
                     enIdx -> "English"
-                    -1 -> stringResource(R.string.key_language)
                     else -> stringResource(R.string.key_language)
                 }
                 FilterChip(
-                    selected = filterState.languageIndex >= 0,
+                    selected = filterState.languageIndex != LANGUAGE_FILTER_ANY,
                     onClick = {
                         val next = when (filterState.languageIndex) {
-                            -1 -> if (zhIdx >= 0) zhIdx else 0
-                            zhIdx -> if (jaIdx >= 0) jaIdx else enIdx
-                            jaIdx -> if (enIdx >= 0) enIdx else -1
-                            else -> -1
+                            LANGUAGE_FILTER_ANY -> if (zhIdx >= 0) zhIdx else LANGUAGE_FILTER_JAPANESE_RAW
+                            zhIdx -> LANGUAGE_FILTER_JAPANESE_RAW
+                            LANGUAGE_FILTER_JAPANESE_RAW -> if (enIdx >= 0) enIdx else LANGUAGE_FILTER_ANY
+                            else -> LANGUAGE_FILTER_ANY
                         }
                         filterState = filterState.copy(languageIndex = next)
                     },
@@ -608,229 +626,33 @@ fun AnimatedVisibilityScope.ExperimentalSearchScreen(
         }
     }
 
-    // 高栏位高级筛选大面板
+    // 融合弹窗：搜索输入 + 搜索记录 + 全部高级筛选
     if (showFilterSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showFilterSheet = false },
-            sheetState = sheetState,
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            ) {
-                // 吸顶标题 + 重置全部
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.search_filter_all),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        onClick = { filterState = ExperimentalSearchFilterState() },
-                    ) {
-                        Text(text = stringResource(R.string.search_filter_reset_all))
-                    }
+        ExperimentalSearchFilterSheet(
+            queryText = queryText,
+            onQueryChange = { queryText = it },
+            filterState = filterState,
+            onFilterChange = { filterState = it },
+            searchHistory = searchHistory,
+            onDeleteHistory = { keyword ->
+                ioScope.launch {
+                    searchDatabase.searchDao().deleteQuery(keyword)
+                    withUIContext { historyRevision++ }
                 }
-                HorizontalDivider()
-
-                // 可滚动多分组筛选表单（紧凑双行分类布局，确保分类/评分/页数/语言首屏一并可见）
-                Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    // 1. 分类多选（中文，2 行横向紧凑排列）
-                    Text(
-                        text = stringResource(R.string.key_category),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        experimentalCategoryEntries.chunked(5).forEach { rowEntries ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                rowEntries.forEach { (bit, titleRes) ->
-                                    val selected = filterState.isCategoryChecked(bit)
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = { filterState = filterState.toggleCategory(bit) },
-                                        label = { Text(text = stringResource(titleRes), maxLines = 1) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. 最低评分（星星数）
-                    Text(
-                        text = stringResource(R.string.search_sr),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        listOf(0, 2, 3, 4, 5).forEach { r ->
-                            FilterChip(
-                                selected = filterState.minRating == r,
-                                onClick = { filterState = filterState.copy(minRating = r) },
-                                label = {
-                                    Text(text = if (r == 0) stringResource(R.string.any) else "★ $r+")
-                                },
-                            )
-                        }
-                    }
-
-                    // 3. 页数范围 + 快捷预设
-                    Text(
-                        text = stringResource(R.string.key_pages),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OutlinedTextField(
-                            value = filterState.fromPage.takeIf { it > 0 }?.toString().orEmpty(),
-                            onValueChange = {
-                                val v = it.filter(Char::isDigit).toIntOrNull() ?: 0
-                                filterState = filterState.copy(fromPage = v.coerceIn(0, 5000))
-                            },
-                            label = { Text(text = stringResource(R.string.search_filter_min_pages)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(text = stringResource(R.string.search_sp_to))
-                        OutlinedTextField(
-                            value = filterState.toPage.takeIf { it > 0 }?.toString().orEmpty(),
-                            onValueChange = {
-                                val v = it.filter(Char::isDigit).toIntOrNull() ?: 0
-                                filterState = filterState.copy(toPage = v.coerceIn(0, 5000))
-                            },
-                            label = { Text(text = stringResource(R.string.search_filter_max_pages)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        val presets = listOf(
-                            Triple(0, 0, R.string.any),
-                            Triple(0, 20, R.string.search_filter_pages_preset_short),
-                            Triple(20, 60, R.string.search_filter_pages_preset_mid),
-                            Triple(60, 0, R.string.search_filter_pages_preset_long),
-                            Triple(120, 0, R.string.search_filter_pages_preset_tank),
-                        )
-                        presets.forEach { (fp, tp, resId) ->
-                            FilterChip(
-                                selected = filterState.fromPage == fp && filterState.toPage == tp,
-                                onClick = { filterState = filterState.copy(fromPage = fp, toPage = tp) },
-                                label = { Text(text = stringResource(resId), maxLines = 1) },
-                            )
-                        }
-                    }
-
-                    // 4. 画廊语言
-                    Text(
-                        text = stringResource(R.string.key_language),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        listOf(
-                            -1 to stringResource(R.string.any),
-                            zhIdx to "中文",
-                            jaIdx to "日本語",
-                            enIdx to "English",
-                        ).filter { it.first == -1 || it.first >= 0 }.forEach { (idx, name) ->
-                            FilterChip(
-                                selected = filterState.languageIndex == idx,
-                                onClick = { filterState = filterState.copy(languageIndex = idx) },
-                                label = { Text(text = name) },
-                            )
-                        }
-                    }
-
-                    // 5. 附加条件与禁用默认排除项
-                    Text(
-                        text = stringResource(R.string.search_filter_disable_excludes),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    FilterSwitchRow(
-                        label = stringResource(R.string.search_filter_only_animated),
-                        checked = filterState.onlyAnimated,
-                        onCheckedChange = { filterState = filterState.copy(onlyAnimated = it) },
-                    )
-                    FilterSwitchRow(
-                        label = stringResource(R.string.search_sto),
-                        checked = filterState.onlyTorrents,
-                        onCheckedChange = { filterState = filterState.copy(onlyTorrents = it) },
-                    )
-                    FilterSwitchRow(
-                        label = stringResource(R.string.search_sh),
-                        checked = filterState.showExpunged,
-                        onCheckedChange = { filterState = filterState.copy(showExpunged = it) },
-                    )
-                    FilterSwitchRow(
-                        label = stringResource(R.string.search_sf) + stringResource(R.string.search_sfl),
-                        checked = filterState.disableLangFilter,
-                        onCheckedChange = { filterState = filterState.copy(disableLangFilter = it) },
-                    )
-                    FilterSwitchRow(
-                        label = stringResource(R.string.search_sf) + stringResource(R.string.search_sfu),
-                        checked = filterState.disableUploaderFilter,
-                        onCheckedChange = { filterState = filterState.copy(disableUploaderFilter = it) },
-                    )
-                    FilterSwitchRow(
-                        label = stringResource(R.string.search_sf) + stringResource(R.string.search_sft),
-                        checked = filterState.disableTagFilter,
-                        onCheckedChange = { filterState = filterState.copy(disableTagFilter = it) },
-                    )
-                }
-
-                HorizontalDivider()
-                // 吸底确认取消按钮
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { showFilterSheet = false },
-                        modifier = Modifier.weight(0.8f),
-                    ) {
-                        Text(text = stringResource(android.R.string.cancel))
-                    }
-                    Button(
-                        onClick = {
-                            showFilterSheet = false
-                            executeSearch()
-                        },
-                        modifier = Modifier.weight(1.2f),
-                    ) {
-                        Text(text = stringResource(R.string.search_filter_apply))
-                    }
-                }
-            }
-        }
+            },
+            onSelectHistory = { keyword ->
+                queryText = keyword
+                showFilterSheet = false
+                executeSearch(keywordOverride = keyword)
+            },
+            zhIdx = zhIdx,
+            enIdx = enIdx,
+            onDismiss = { showFilterSheet = false },
+            onApply = {
+                showFilterSheet = false
+                executeSearch()
+            },
+        )
     }
 
     // 快速搜索书签弹层
@@ -1127,5 +949,325 @@ private fun FilterSwitchRow(
             modifier = Modifier.weight(1f),
         )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExperimentalSearchFilterSheet(
+    queryText: String,
+    onQueryChange: (String) -> Unit,
+    filterState: ExperimentalSearchFilterState,
+    onFilterChange: (ExperimentalSearchFilterState) -> Unit,
+    searchHistory: List<String>,
+    onDeleteHistory: (String) -> Unit,
+    onSelectHistory: (String) -> Unit,
+    zhIdx: Int,
+    enIdx: Int,
+    onDismiss: () -> Unit,
+    onApply: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        ) {
+            // 吸顶标题 + 重置全部
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.search_filter_all),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = { onFilterChange(ExperimentalSearchFilterState()) },
+                ) {
+                    Text(text = stringResource(R.string.search_filter_reset_all))
+                }
+            }
+            HorizontalDivider()
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // 弹窗顶部同步输入框
+                OutlinedTextField(
+                    value = queryText,
+                    onValueChange = onQueryChange,
+                    placeholder = {
+                        Text(text = stringResource(R.string.gallery_list_search_bar_hint_e_hentai))
+                    },
+                    leadingIcon = {
+                        Icon(imageVector = Icons.Default.Search, contentDescription = null)
+                    },
+                    trailingIcon = if (queryText.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(imageVector = Icons.Default.Close, contentDescription = null)
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onApply() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // 搜索记录芯片行
+                if (searchHistory.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.search_history_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        searchHistory.forEach { keyword ->
+                            InputChip(
+                                selected = false,
+                                onClick = { onSelectHistory(keyword) },
+                                label = {
+                                    Text(
+                                        text = keyword,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.delete),
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clickable { onDeleteHistory(keyword) },
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+
+                // 1. 分类多选（默认全选，点哪个取消就是排除哪个，支持一键全选/清空）
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.key_category),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            val next = if (filterState.isAllCategoriesSelected) {
+                                filterState.clearCategories()
+                            } else {
+                                filterState.selectAllCategories()
+                            }
+                            onFilterChange(next)
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (filterState.isAllCategoriesSelected) {
+                                    R.string.search_filter_clear_all
+                                } else {
+                                    R.string.search_filter_select_all
+                                },
+                            ),
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    experimentalCategoryEntries.chunked(5).forEach { rowEntries ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            rowEntries.forEach { (bit, titleRes) ->
+                                val selected = filterState.isCategoryChecked(bit)
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onFilterChange(filterState.toggleCategory(bit)) },
+                                    label = { Text(text = stringResource(titleRes), maxLines = 1) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 2. 最低评分
+                Text(
+                    text = stringResource(R.string.search_sr),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(0, 2, 3, 4, 5).forEach { r ->
+                        FilterChip(
+                            selected = filterState.minRating == r,
+                            onClick = { onFilterChange(filterState.copy(minRating = r)) },
+                            label = {
+                                Text(text = if (r == 0) stringResource(R.string.any) else "★ $r+")
+                            },
+                        )
+                    }
+                }
+
+                // 3. 页数范围 + 快捷预设
+                Text(
+                    text = stringResource(R.string.key_pages),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = filterState.fromPage.takeIf { it > 0 }?.toString().orEmpty(),
+                        onValueChange = {
+                            val v = it.filter(Char::isDigit).toIntOrNull() ?: 0
+                            onFilterChange(filterState.copy(fromPage = v.coerceIn(0, 5000)))
+                        },
+                        label = { Text(text = stringResource(R.string.search_filter_min_pages)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(text = stringResource(R.string.search_sp_to))
+                    OutlinedTextField(
+                        value = filterState.toPage.takeIf { it > 0 }?.toString().orEmpty(),
+                        onValueChange = {
+                            val v = it.filter(Char::isDigit).toIntOrNull() ?: 0
+                            onFilterChange(filterState.copy(toPage = v.coerceIn(0, 5000)))
+                        },
+                        label = { Text(text = stringResource(R.string.search_filter_max_pages)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val presets = listOf(
+                        Triple(0, 0, R.string.any),
+                        Triple(0, 20, R.string.search_filter_pages_preset_short),
+                        Triple(20, 60, R.string.search_filter_pages_preset_mid),
+                        Triple(60, 0, R.string.search_filter_pages_preset_long),
+                        Triple(120, 0, R.string.search_filter_pages_preset_tank),
+                    )
+                    presets.forEach { (fp, tp, resId) ->
+                        FilterChip(
+                            selected = filterState.fromPage == fp && filterState.toPage == tp,
+                            onClick = { onFilterChange(filterState.copy(fromPage = fp, toPage = tp)) },
+                            label = { Text(text = stringResource(resId), maxLines = 1) },
+                        )
+                    }
+                }
+
+                // 4. 画廊语言（互斥选中，解决“不限”与“日本語”同为 -1 撞车）
+                Text(
+                    text = stringResource(R.string.key_language),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    buildList {
+                        add(LANGUAGE_FILTER_ANY to stringResource(R.string.any))
+                        if (zhIdx >= 0) add(zhIdx to "中文")
+                        add(LANGUAGE_FILTER_JAPANESE_RAW to "日本語")
+                        if (enIdx >= 0) add(enIdx to "English")
+                    }.forEach { (idx, name) ->
+                        FilterChip(
+                            selected = filterState.languageIndex == idx,
+                            onClick = { onFilterChange(filterState.copy(languageIndex = idx)) },
+                            label = { Text(text = name) },
+                        )
+                    }
+                }
+
+                // 5. 附加条件与禁用默认排除项
+                Text(
+                    text = stringResource(R.string.search_filter_disable_excludes),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                FilterSwitchRow(
+                    label = stringResource(R.string.search_filter_only_animated),
+                    checked = filterState.onlyAnimated,
+                    onCheckedChange = { onFilterChange(filterState.copy(onlyAnimated = it)) },
+                )
+                FilterSwitchRow(
+                    label = stringResource(R.string.search_sto),
+                    checked = filterState.onlyTorrents,
+                    onCheckedChange = { onFilterChange(filterState.copy(onlyTorrents = it)) },
+                )
+                FilterSwitchRow(
+                    label = stringResource(R.string.search_sh),
+                    checked = filterState.showExpunged,
+                    onCheckedChange = { onFilterChange(filterState.copy(showExpunged = it)) },
+                )
+                FilterSwitchRow(
+                    label = stringResource(R.string.search_sf) + stringResource(R.string.search_sfl),
+                    checked = filterState.disableLangFilter,
+                    onCheckedChange = { onFilterChange(filterState.copy(disableLangFilter = it)) },
+                )
+                FilterSwitchRow(
+                    label = stringResource(R.string.search_sf) + stringResource(R.string.search_sfu),
+                    checked = filterState.disableUploaderFilter,
+                    onCheckedChange = { onFilterChange(filterState.copy(disableUploaderFilter = it)) },
+                )
+                FilterSwitchRow(
+                    label = stringResource(R.string.search_sf) + stringResource(R.string.search_sft),
+                    checked = filterState.disableTagFilter,
+                    onCheckedChange = { onFilterChange(filterState.copy(disableTagFilter = it)) },
+                )
+            }
+
+            HorizontalDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(0.8f),
+                ) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+                Button(
+                    onClick = onApply,
+                    modifier = Modifier.weight(1.2f),
+                ) {
+                    Text(text = stringResource(R.string.search_filter_apply))
+                }
+            }
+        }
     }
 }
