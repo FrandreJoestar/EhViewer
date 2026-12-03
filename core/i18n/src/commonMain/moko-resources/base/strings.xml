@@ -731,6 +731,7 @@
     <string name="search_filter_all">Filters</string>
     <string name="search_filter_only_animated">Animated only</string>
     <string name="search_filter_reset_all">Reset all</string>
+    <string name="search_filter_non_h_locked">Non-H mode is on (Non-H category only)</string>
     <string name="search_filter_apply">Apply &amp; Search</string>
     <string name="search_filter_pages_preset_short">≤20P</string>
     <string name="search_filter_pages_preset_mid">20-60P</string>

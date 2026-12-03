@@ -61,6 +61,7 @@ import com.hippo.ehviewer.asMutableState
 import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.download.DownloadManager
+import com.hippo.ehviewer.ui.NavGraphs
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.FavouritesScreenDestination
 import com.hippo.ehviewer.ui.destinations.HistoryScreenDestination
@@ -416,7 +417,7 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
                         .clickable {
                             experimentalNewUi = false
                             navigator.navigate(HomePageScreenDestination) {
-                                popUpTo(HomePageScreenDestination) { inclusive = false }
+                                popUpTo(NavGraphs.root) { inclusive = true }
                                 launchSingleTop = true
                             }
                         }
@@ -447,7 +448,7 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
                             experimentalNewUi = enabled
                             if (!enabled) {
                                 navigator.navigate(HomePageScreenDestination) {
-                                    popUpTo(HomePageScreenDestination) { inclusive = false }
+                                    popUpTo(NavGraphs.root) { inclusive = true }
                                     launchSingleTop = true
                                 }
                             }

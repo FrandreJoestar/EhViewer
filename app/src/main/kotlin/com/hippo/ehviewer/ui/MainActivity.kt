@@ -133,6 +133,7 @@ import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.rememberNavController
 import com.ehviewer.core.files.isDirectory
 import com.ehviewer.core.files.toOkioPath
@@ -520,8 +521,12 @@ class MainActivity : AppCompatActivity() {
                                             if (selected && direction == ExperimentalSearchScreenDestination) {
                                                 ExperimentalNavEvents.notifySearchReselected()
                                             } else {
-                                                navigator.navigate(direction) {
+                                                navController.navigate(direction.route) {
+                                                    popUpTo(navController.graph.findStartDestination().id) {
+                                                        saveState = true
+                                                    }
                                                     launchSingleTop = true
+                                                    restoreState = true
                                                 }
                                             }
                                         },
@@ -611,8 +616,15 @@ class MainActivity : AppCompatActivity() {
                                             },
                                             selected = experimentalNewUi,
                                             onClick = {
-                                                Settings.experimentalNewUi.value = !experimentalNewUi
+                                                val nextEnabled = !experimentalNewUi
+                                                Settings.experimentalNewUi.value = nextEnabled
                                                 closeDrawer()
+                                                if (!nextEnabled && currentDestination?.route in experimentalTopRoutes) {
+                                                    navigator.navigate(HomePageScreenDestination) {
+                                                        popUpTo(NavGraphs.root) { inclusive = true }
+                                                        launchSingleTop = true
+                                                    }
+                                                }
                                             },
                                             modifier = Modifier.padding(horizontal = 12.dp),
                                             icon = {

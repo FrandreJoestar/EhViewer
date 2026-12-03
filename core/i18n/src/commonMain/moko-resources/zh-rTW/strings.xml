@@ -683,6 +683,7 @@
     <string name="search_filter_all">全部篩選</string>
     <string name="search_filter_only_animated">僅看動圖</string>
     <string name="search_filter_reset_all">重設全部</string>
+    <string name="search_filter_non_h_locked">已開啟 Non-H 模式（僅限 Non-H 分類）</string>
     <string name="search_filter_apply">開始搜尋</string>
     <string name="search_filter_pages_preset_short">≤20頁</string>
     <string name="search_filter_pages_preset_mid">20–60頁</string>

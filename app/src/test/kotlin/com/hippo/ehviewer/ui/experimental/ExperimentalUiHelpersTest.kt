@@ -113,4 +113,35 @@ class ExperimentalUiHelpersTest {
         assertEquals(listOf(10L, 20L, 30L), excludePinnedGallery(source, null).map { it.gid })
         assertEquals(listOf(10L, 30L), excludePinnedGallery(source, 20L).map { it.gid })
     }
+
+    @Test
+    fun `Japanese raw and animated filters use word boundaries instead of substring matches`() {
+        // girl: / original: / full: 等含 "l:" 子串不应误跳过 -language:translated
+        val girlTag = ExperimentalSearchFilterState(languageIndex = LANGUAGE_FILTER_JAPANESE_RAW)
+            .buildListUrlBuilder("female:catgirl girl:blue original:yes full:color")
+        assertEquals(
+            "female:catgirl girl:blue original:yes full:color -language:translated",
+            girlTag.keyword,
+        )
+
+        // 显式语言前缀（含大写 L:）应识别并跳过重复追加
+        val explicitShortLang = ExperimentalSearchFilterState(languageIndex = LANGUAGE_FILTER_JAPANESE_RAW)
+            .buildListUrlBuilder("L:english")
+        assertEquals("L:english", explicitShortLang.keyword)
+
+        // 标题关键词包含 animated 但未指定 other:animated 时，onlyAnimated 仍应追加标签
+        val animatedTitle = ExperimentalSearchFilterState(onlyAnimated = true)
+            .buildListUrlBuilder("animated wallpaper")
+        assertEquals("animated wallpaper other:animated$", animatedTitle.keyword)
+
+        // 已包含 other:animated 不重复追加
+        val animatedTagged = ExperimentalSearchFilterState(onlyAnimated = true)
+            .buildListUrlBuilder("female:catgirl other:animated$")
+        assertEquals("female:catgirl other:animated$", animatedTagged.keyword)
+
+        // Non-H 模式下 activeCount 忽略被锁定的分类掩码变化
+        val masked = ExperimentalSearchFilterState(categoryMask = 1)
+        assertEquals(1, masked.activeCount(ignoreCategory = false))
+        assertEquals(0, masked.activeCount(ignoreCategory = true))
+    }
 }

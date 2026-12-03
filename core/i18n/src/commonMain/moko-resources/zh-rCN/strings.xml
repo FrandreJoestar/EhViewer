@@ -713,6 +713,7 @@
     <string name="search_filter_all">全部筛选</string>
     <string name="search_filter_only_animated">仅看动图</string>
     <string name="search_filter_reset_all">重置全部</string>
+    <string name="search_filter_non_h_locked">已开启 Non-H 模式（仅限 Non-H 分类）</string>
     <string name="search_filter_apply">开始搜索</string>
     <string name="search_filter_pages_preset_short">≤20页</string>
     <string name="search_filter_pages_preset_mid">20–60页</string>

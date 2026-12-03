@@ -291,7 +291,7 @@ fun AnimatedVisibilityScope.ExperimentalSearchScreen(
                         contentDescription = stringResource(R.string.quick_search),
                     )
                 }
-                val activeCount = filterState.activeCount()
+                val activeCount = filterState.activeCount(ignoreCategory = nonHMode)
                 IconButton(onClick = { showFilterSheet = true }) {
                     Box {
                         Icon(
@@ -309,7 +309,7 @@ fun AnimatedVisibilityScope.ExperimentalSearchScreen(
         }
 
         // 前置单行高频快捷筛选条
-        val activeCount = filterState.activeCount()
+        val activeCount = filterState.activeCount(ignoreCategory = nonHMode)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -633,6 +633,7 @@ fun AnimatedVisibilityScope.ExperimentalSearchScreen(
             onQueryChange = { queryText = it },
             filterState = filterState,
             onFilterChange = { filterState = it },
+            nonHMode = nonHMode,
             searchHistory = searchHistory,
             onDeleteHistory = { keyword ->
                 ioScope.launch {
@@ -959,6 +960,7 @@ private fun ExperimentalSearchFilterSheet(
     onQueryChange: (String) -> Unit,
     filterState: ExperimentalSearchFilterState,
     onFilterChange: (ExperimentalSearchFilterState) -> Unit,
+    nonHMode: Boolean,
     searchHistory: List<String>,
     onDeleteHistory: (String) -> Unit,
     onSelectHistory: (String) -> Unit,
@@ -1062,7 +1064,7 @@ private fun ExperimentalSearchFilterSheet(
                     }
                 }
 
-                // 1. 分类多选（默认全选，点哪个取消就是排除哪个，支持一键全选/清空）
+                // 1. 分类多选（默认全选，点哪个取消就是排除哪个，支持一键全选/清空；Non-H 模式下锁定仅 Non-H）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1073,25 +1075,33 @@ private fun ExperimentalSearchFilterSheet(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
-                        onClick = {
-                            val next = if (filterState.isAllCategoriesSelected) {
-                                filterState.clearCategories()
-                            } else {
-                                filterState.selectAllCategories()
-                            }
-                            onFilterChange(next)
-                        },
-                    ) {
+                    if (nonHMode) {
                         Text(
-                            text = stringResource(
-                                if (filterState.isAllCategoriesSelected) {
-                                    R.string.search_filter_clear_all
-                                } else {
-                                    R.string.search_filter_select_all
-                                },
-                            ),
+                            text = stringResource(R.string.search_filter_non_h_locked),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
                         )
+                    } else {
+                        TextButton(
+                            onClick = {
+                                val next = if (filterState.isAllCategoriesSelected) {
+                                    filterState.clearCategories()
+                                } else {
+                                    filterState.selectAllCategories()
+                                }
+                                onFilterChange(next)
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (filterState.isAllCategoriesSelected) {
+                                        R.string.search_filter_clear_all
+                                    } else {
+                                        R.string.search_filter_select_all
+                                    },
+                                ),
+                            )
+                        }
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1101,9 +1111,14 @@ private fun ExperimentalSearchFilterSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             rowEntries.forEach { (bit, titleRes) ->
-                                val selected = filterState.isCategoryChecked(bit)
+                                val selected = if (nonHMode) {
+                                    bit == EhUtils.NON_H
+                                } else {
+                                    filterState.isCategoryChecked(bit)
+                                }
                                 FilterChip(
                                     selected = selected,
+                                    enabled = !nonHMode,
                                     onClick = { onFilterChange(filterState.toggleCategory(bit)) },
                                     label = { Text(text = stringResource(titleRes), maxLines = 1) },
                                 )

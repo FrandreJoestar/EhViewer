@@ -211,12 +211,15 @@ data class ListUrlBuilder(
             }
         }.buildString()
         MODE_UPLOADER, MODE_TAG -> {
-            if (mode == MODE_TAG && Settings.nonHMode.value) {
-                val rawTag = requireNotNull(keyword).trim()
-                val formattedTag = if (' ' in rawTag && '"' !in rawTag) "\"$rawTag\"" else rawTag
+            if (Settings.nonHMode.value) {
+                val searchQuery = if (mode == MODE_TAG) {
+                    formatTagQueryForNonH(requireNotNull(keyword))
+                } else {
+                    formatUploaderQueryForNonH(requireNotNull(keyword))
+                }
                 ehUrl {
                     addQueryParameter("f_cats", "${EhUtils.invCategory(EhUtils.NON_H)}")
-                    addQueryParameterIfNotBlank("f_search", formattedTag)
+                    addQueryParameterIfNotBlank("f_search", searchQuery)
                     addQueryParameterIfNotBlank("prev", prev)
                     addQueryParameterIfNotBlank("next", next)
                     addQueryParameterIfNotBlank("seek", jumpTo)
@@ -234,6 +237,9 @@ data class ListUrlBuilder(
         }
         MODE_WHATS_HOT -> EhUrl.popularUrl
         MODE_IMAGE_SEARCH -> ehUrl {
+            if (Settings.nonHMode.value) {
+                addQueryParameter("f_cats", "${EhUtils.invCategory(EhUtils.NON_H)}")
+            }
             addQueryParameter("f_shash", requireNotNull(hash))
         }.buildString()
         MODE_TOPLIST -> ehUrl("toplist.php", EhUrl.DOMAIN_E) {
@@ -252,4 +258,34 @@ data class ListUrlBuilder(
         const val MODE_SUBSCRIPTION = 0x5
         const val MODE_TOPLIST = 0x6
     }
+}
+
+/**
+ * 为 Non-H 模式拼装规范的 E-Hentai 标签检索语法：仅对冒号后的多词标签体加双引号，避免把 `namespace:tag` 整体当正文词搜索。
+ */
+internal fun formatTagQueryForNonH(rawTag: String): String {
+    val trimmed = rawTag.trim()
+    val colonIndex = trimmed.indexOf(':')
+    return if (colonIndex > 0) {
+        val namespace = trimmed.substring(0, colonIndex).trim()
+        val rawValue = trimmed.substring(colonIndex + 1).trim().removeSuffix("$").trim()
+        val unquoted = if (rawValue.length >= 2 && rawValue.startsWith('"') && rawValue.endsWith('"')) {
+            rawValue.substring(1, rawValue.length - 1).trim()
+        } else {
+            rawValue
+        }
+        if (' ' in unquoted) "$namespace:\"$unquoted$\"" else "$namespace:$unquoted$"
+    } else {
+        if (' ' in trimmed && '"' !in trimmed) "\"$trimmed\"" else trimmed
+    }
+}
+
+internal fun formatUploaderQueryForNonH(rawUploader: String): String {
+    val trimmed = rawUploader.trim()
+    val unquoted = if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+        trimmed.substring(1, trimmed.length - 1).trim()
+    } else {
+        trimmed
+    }
+    return if (' ' in unquoted) "uploader:\"$unquoted\"" else "uploader:$unquoted"
 }

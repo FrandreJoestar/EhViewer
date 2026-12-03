@@ -92,9 +92,9 @@ data class ExperimentalSearchFilterState(
 
     fun clearCategories(): ExperimentalSearchFilterState = copy(categoryMask = 0)
 
-    fun activeCount(): Int {
+    fun activeCount(ignoreCategory: Boolean = false): Int {
         var count = 0
-        if (categoryMask != EhUtils.ALL_CATEGORY && categoryMask != EhUtils.NONE && categoryMask != 0) count++
+        if (!ignoreCategory && categoryMask != EhUtils.ALL_CATEGORY && categoryMask != EhUtils.NONE && categoryMask != 0) count++
         if (languageIndex != LANGUAGE_FILTER_ANY) count++
         if (minRating > 0) count++
         if (fromPage > 0 || toPage > 0) count++
@@ -119,12 +119,12 @@ data class ExperimentalSearchFilterState(
 
     fun buildListUrlBuilder(rawKeyword: String): ListUrlBuilder {
         val trimmed = rawKeyword.trim()
-        val withAnimated = if (onlyAnimated && !trimmed.contains("animated", ignoreCase = true)) {
+        val withAnimated = if (onlyAnimated && !ANIMATED_TAG_TOKEN_REGEX.containsMatchIn(trimmed)) {
             if (trimmed.isEmpty()) "other:animated$" else "$trimmed other:animated$"
         } else {
             trimmed
         }
-        val hasExplicitLang = "gid:" in withAnimated || "l:" in withAnimated || "language:" in withAnimated
+        val hasExplicitLang = EXPLICIT_LANG_TOKEN_REGEX.containsMatchIn(withAnimated)
         val withJapanese = if (languageIndex == LANGUAGE_FILTER_JAPANESE_RAW && !hasExplicitLang) {
             if (withAnimated.isEmpty()) "-language:translated" else "$withAnimated -language:translated"
         } else {
@@ -152,3 +152,6 @@ data class ExperimentalSearchFilterState(
  */
 internal fun findLanguageFilterIndex(tagSuffix: String): Int =
     GalleryInfo.S_LANG_TAGS.indexOfFirst { it.equals("language:$tagSuffix", ignoreCase = true) }
+
+private val EXPLICIT_LANG_TOKEN_REGEX = Regex("""(?:^|\s)(?:gid|l|language):""", RegexOption.IGNORE_CASE)
+private val ANIMATED_TAG_TOKEN_REGEX = Regex("""(?:^|\s)other:animated\$?(?=\s|$)""", RegexOption.IGNORE_CASE)

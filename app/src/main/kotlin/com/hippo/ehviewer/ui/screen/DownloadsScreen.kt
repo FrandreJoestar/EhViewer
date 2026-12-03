@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,6 +75,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBoxDefaults
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -105,6 +108,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -915,198 +919,221 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
             }
         }
 
-        Crossfade(targetState = gridView, label = "Downloads") { showGridView ->
-            if (showGridView) {
-                val gridInterval = dimensionResource(com.hippo.ehviewer.R.dimen.gallery_grid_interval)
-                val thumbColumns by Settings.thumbColumns.collectAsState()
-                FastScrollLazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(thumbColumns),
-                    modifier = Modifier.nestedScroll(searchBarConnection).fillMaxSize(),
-                    contentPadding = realPadding,
-                    verticalItemSpacing = gridInterval,
-                    horizontalArrangement = Arrangement.spacedBy(gridInterval),
-                ) {
-                    if (experimentalNewUi && !selectMode) {
-                        item(key = "exp-download-quick-bar", span = StaggeredGridItemSpan.FullLine) {
-                            ExperimentalDownloadQuickBar()
-                        }
-                    }
-                    if (scanProgress.running && scanProgress.lastRunUserInitiated) {
-                        item(key = "local-scan-progress", span = StaggeredGridItemSpan.FullLine) {
-                            LocalScanProgressCard(
-                                progress = scanProgress,
-                                onCancel = LocalGalleryScanner::cancelScan,
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
-                    }
-                    if (updateProgress.running) {
-                        item(key = "gallery-update-progress", span = StaggeredGridItemSpan.FullLine) {
-                            GalleryUpdateProgressCard(
-                                progress = updateProgress,
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
-                    }
-                    if (duplicateGroups.isNotEmpty() && !selectMode) {
-                        item(key = "duplicate-gallery-banner", span = StaggeredGridItemSpan.FullLine) {
-                            DuplicateGalleryBannerCard(
-                                groups = duplicateGroups,
-                                onHandle = ::handleDuplicateGroup,
-                                onIgnore = { DuplicateGalleryIgnoreStore.ignore(it.key) },
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
-                    }
-                    items(list, key = { it.gid }) { info ->
-                        GalleryInfoGridItem(
-                            onClick = ::onItemClick.partially1(info),
-                            onLongClick = { navigate(info.galleryInfo.asDst()) },
-                            info = info,
-                            modifier = Modifier.thenIf(animateItems) { animateItem() },
-                            showLanguage = false,
-                            showProgress = showProgress,
-                        )
-                    }
-                }
-            } else {
-                val listState = rememberLazyListState()
-                val isManualSort = SortMode.from(sortMode).field == SortMode.Field.CUSTOM
-                val listHapticFeedback = rememberHapticFeedback()
-                val reorderableListState = rememberReorderableLazyListState(listState) { from, to ->
-                    val fromIdx = list.indexOfFirst { it.gid == from.key }
-                    val toIdx = list.indexOfFirst { it.gid == to.key }
-                    if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
-                        list.apply { add(toIdx, removeAt(fromIdx)) }
-                        listHapticFeedback.performHapticFeedback(HapticFeedbackType.MOVE)
-                    }
-                }
-                FastScrollLazyColumn(
-                    modifier = Modifier.nestedScroll(searchBarConnection).fillMaxSize(),
-                    state = listState,
-                    contentPadding = realPadding,
-                    verticalArrangement = Arrangement.spacedBy(dimensionResource(com.hippo.ehviewer.R.dimen.gallery_list_interval)),
-                ) {
-                    if (experimentalNewUi && !selectMode) {
-                        item(key = "exp-download-quick-bar") {
-                            ExperimentalDownloadQuickBar()
-                        }
-                    }
-                    if (scanProgress.running && scanProgress.lastRunUserInitiated) {
-                        item(key = "local-scan-progress") {
-                            LocalScanProgressCard(
-                                progress = scanProgress,
-                                onCancel = LocalGalleryScanner::cancelScan,
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
-                    }
-                    if (updateProgress.running) {
-                        item(key = "gallery-update-progress") {
-                            GalleryUpdateProgressCard(
-                                progress = updateProgress,
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
-                    }
-                    if (duplicateGroups.isNotEmpty() && !selectMode) {
-                        item(key = "duplicate-gallery-banner") {
-                            DuplicateGalleryBannerCard(
-                                groups = duplicateGroups,
-                                onHandle = ::handleDuplicateGroup,
-                                onIgnore = { DuplicateGalleryIgnoreStore.ignore(it.key) },
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
-                    }
-                    itemsIndexed(list, key = { _, info -> info.gid }) { _, info ->
-                        val checked = info.gid in checkedInfoMap
-                        ReorderableItem(
-                            reorderableListState,
-                            info.gid,
-                            enabled = isManualSort && !selectMode,
-                            animateItemModifier = Modifier.thenIf(animateItems) { animateItem() },
-                        ) { isDragging ->
-                            val dragModifier = if (isManualSort && !selectMode) {
-                                Modifier.draggableHandle(
-                                    onDragStarted = {
-                                        listHapticFeedback.performHapticFeedback(HapticFeedbackType.START)
-                                    },
-                                    onDragStopped = {
-                                        listHapticFeedback.performHapticFeedback(HapticFeedbackType.END)
-                                        val orderedGids = list.map(DownloadInfo::gid)
-                                        launchIO { DownloadManager.updateManualOrder(orderedGids) }
-                                    },
-                                )
-                            } else {
-                                null
-                            }
-                            CheckableItem(checked = checked) { interactionSource ->
-                                DownloadCard(
-                                    onClick = {
-                                        if (selectMode) {
-                                            if (checked) {
-                                                checkedInfoMap.remove(info.gid)
-                                            } else {
-                                                checkedInfoMap[info.gid] = info
-                                            }
-                                        } else {
-                                            onItemClick(info)
-                                        }
-                                    },
-                                    onThumbClick = {
-                                        navigate(info.galleryInfo.asDst())
-                                    },
-                                    onLongClick = {
-                                        checkedInfoMap[info.gid] = info
-                                    },
-                                    onStart = {
-                                        DownloadService.startDownload(info.galleryInfo)
-                                    },
-                                    onStop = { launchIO { DownloadManager.stopDownload(info.gid) } },
-                                    info = info,
-                                    selectMode = selectMode,
-                                    showProgress = showProgress,
-                                    thumbnailRefreshKey = info.thumbKey ?: info.dirname ?: Unit,
-                                    dragHandleModifier = dragModifier,
-                                    isDragging = isDragging,
-                                    modifier = Modifier.height(height),
-                                    interactionSource = interactionSource,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        val showQuickBar = experimentalNewUi && !selectMode
+        val layoutDirection = LocalLayoutDirection.current
+        val listContentPadding = if (showQuickBar) {
+            PaddingValues(
+                start = realPadding.calculateStartPadding(layoutDirection),
+                top = 0.dp,
+                end = realPadding.calculateEndPadding(layoutDirection),
+                bottom = realPadding.calculateBottomPadding(),
+            )
+        } else {
+            realPadding
         }
 
-        if (isLoading) {
-            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
-                CircularWavyProgressIndicator()
-            }
-        } else if (list.isEmpty() && !updateProgress.running && !scanProgress.running) {
-            Column(
-                modifier = Modifier.padding(realPadding).fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    imageVector = EhIcons.Big.Default.Download,
-                    contentDescription = null,
-                    modifier = Modifier.padding(16.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = stringResource(id = R.string.no_download_info),
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = ::triggerLocalScan) {
-                        Text(text = stringResource(id = R.string.download_scan_local))
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (showQuickBar) {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = realPadding.calculateStartPadding(layoutDirection),
+                                top = realPadding.calculateTopPadding(),
+                                end = realPadding.calculateEndPadding(layoutDirection),
+                                bottom = 4.dp,
+                            ),
+                    ) {
+                        ExperimentalDownloadQuickBar()
                     }
-                    OutlinedButton(onClick = ::triggerFolderScan) {
-                        Text(text = stringResource(id = R.string.download_scan_folder))
+                }
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Crossfade(targetState = gridView, label = "Downloads") { showGridView ->
+                    if (showGridView) {
+                        val gridInterval = dimensionResource(com.hippo.ehviewer.R.dimen.gallery_grid_interval)
+                        val thumbColumns by Settings.thumbColumns.collectAsState()
+                        FastScrollLazyVerticalStaggeredGrid(
+                            columns = StaggeredGridCells.Fixed(thumbColumns),
+                            modifier = Modifier.nestedScroll(searchBarConnection).fillMaxSize(),
+                            contentPadding = listContentPadding,
+                            verticalItemSpacing = gridInterval,
+                            horizontalArrangement = Arrangement.spacedBy(gridInterval),
+                        ) {
+                            if (scanProgress.running && scanProgress.lastRunUserInitiated) {
+                                item(key = "local-scan-progress", span = StaggeredGridItemSpan.FullLine) {
+                                    LocalScanProgressCard(
+                                        progress = scanProgress,
+                                        onCancel = LocalGalleryScanner::cancelScan,
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
+                            }
+                            if (updateProgress.running) {
+                                item(key = "gallery-update-progress", span = StaggeredGridItemSpan.FullLine) {
+                                    GalleryUpdateProgressCard(
+                                        progress = updateProgress,
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
+                            }
+                            if (duplicateGroups.isNotEmpty() && !selectMode) {
+                                item(key = "duplicate-gallery-banner", span = StaggeredGridItemSpan.FullLine) {
+                                    DuplicateGalleryBannerCard(
+                                        groups = duplicateGroups,
+                                        onHandle = ::handleDuplicateGroup,
+                                        onIgnore = { DuplicateGalleryIgnoreStore.ignore(it.key) },
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
+                            }
+                            items(list, key = { it.gid }) { info ->
+                                GalleryInfoGridItem(
+                                    onClick = ::onItemClick.partially1(info),
+                                    onLongClick = { navigate(info.galleryInfo.asDst()) },
+                                    info = info,
+                                    modifier = Modifier.thenIf(animateItems) { animateItem() },
+                                    showLanguage = false,
+                                    showProgress = showProgress,
+                                )
+                            }
+                        }
+                    } else {
+                        val listState = rememberLazyListState()
+                        val isManualSort = SortMode.from(sortMode).field == SortMode.Field.CUSTOM
+                        val listHapticFeedback = rememberHapticFeedback()
+                        val reorderableListState = rememberReorderableLazyListState(listState) { from, to ->
+                            val fromIdx = list.indexOfFirst { it.gid == from.key }
+                            val toIdx = list.indexOfFirst { it.gid == to.key }
+                            if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                                list.apply { add(toIdx, removeAt(fromIdx)) }
+                                listHapticFeedback.performHapticFeedback(HapticFeedbackType.MOVE)
+                            }
+                        }
+                        FastScrollLazyColumn(
+                            modifier = Modifier.nestedScroll(searchBarConnection).fillMaxSize(),
+                            state = listState,
+                            contentPadding = listContentPadding,
+                            verticalArrangement = Arrangement.spacedBy(dimensionResource(com.hippo.ehviewer.R.dimen.gallery_list_interval)),
+                        ) {
+                            if (scanProgress.running && scanProgress.lastRunUserInitiated) {
+                                item(key = "local-scan-progress") {
+                                    LocalScanProgressCard(
+                                        progress = scanProgress,
+                                        onCancel = LocalGalleryScanner::cancelScan,
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
+                            }
+                            if (updateProgress.running) {
+                                item(key = "gallery-update-progress") {
+                                    GalleryUpdateProgressCard(
+                                        progress = updateProgress,
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
+                            }
+                            if (duplicateGroups.isNotEmpty() && !selectMode) {
+                                item(key = "duplicate-gallery-banner") {
+                                    DuplicateGalleryBannerCard(
+                                        groups = duplicateGroups,
+                                        onHandle = ::handleDuplicateGroup,
+                                        onIgnore = { DuplicateGalleryIgnoreStore.ignore(it.key) },
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
+                            }
+                            itemsIndexed(list, key = { _, info -> info.gid }) { _, info ->
+                                val checked = info.gid in checkedInfoMap
+                                ReorderableItem(
+                                    reorderableListState,
+                                    info.gid,
+                                    enabled = isManualSort && !selectMode,
+                                    animateItemModifier = Modifier.thenIf(animateItems) { animateItem() },
+                                ) { isDragging ->
+                                    val dragModifier = if (isManualSort && !selectMode) {
+                                        Modifier.draggableHandle(
+                                            onDragStarted = {
+                                                listHapticFeedback.performHapticFeedback(HapticFeedbackType.START)
+                                            },
+                                            onDragStopped = {
+                                                listHapticFeedback.performHapticFeedback(HapticFeedbackType.END)
+                                                val orderedGids = list.map(DownloadInfo::gid)
+                                                launchIO { DownloadManager.updateManualOrder(orderedGids) }
+                                            },
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                    CheckableItem(checked = checked) { interactionSource ->
+                                        DownloadCard(
+                                            onClick = {
+                                                if (selectMode) {
+                                                    if (checked) {
+                                                        checkedInfoMap.remove(info.gid)
+                                                    } else {
+                                                        checkedInfoMap[info.gid] = info
+                                                    }
+                                                } else {
+                                                    onItemClick(info)
+                                                }
+                                            },
+                                            onThumbClick = {
+                                                navigate(info.galleryInfo.asDst())
+                                            },
+                                            onLongClick = {
+                                                checkedInfoMap[info.gid] = info
+                                            },
+                                            onStart = {
+                                                DownloadService.startDownload(info.galleryInfo)
+                                            },
+                                            onStop = { launchIO { DownloadManager.stopDownload(info.gid) } },
+                                            info = info,
+                                            selectMode = selectMode,
+                                            showProgress = showProgress,
+                                            thumbnailRefreshKey = info.thumbKey ?: info.dirname ?: Unit,
+                                            dragHandleModifier = dragModifier,
+                                            isDragging = isDragging,
+                                            modifier = Modifier.height(height),
+                                            interactionSource = interactionSource,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (isLoading) {
+                    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+                        CircularWavyProgressIndicator()
+                    }
+                } else if (list.isEmpty() && !updateProgress.running && !scanProgress.running) {
+                    Column(
+                        modifier = Modifier.padding(listContentPadding).fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            imageVector = EhIcons.Big.Default.Download,
+                            contentDescription = null,
+                            modifier = Modifier.padding(16.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = stringResource(id = R.string.no_download_info),
+                            style = MaterialTheme.typography.headlineMedium,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(onClick = ::triggerLocalScan) {
+                                Text(text = stringResource(id = R.string.download_scan_local))
+                            }
+                            OutlinedButton(onClick = ::triggerFolderScan) {
+                                Text(text = stringResource(id = R.string.download_scan_folder))
+                            }
+                        }
                     }
                 }
             }
