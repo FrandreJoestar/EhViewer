@@ -2,7 +2,9 @@ package com.hippo.ehviewer.ui.reader
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -116,14 +118,17 @@ fun WebtoonViewer(
             } else {
                 null
             }
-            PagerItem(
-                page = page,
-                pageLoader = pageLoader,
-                contentScale = ContentScale.FillWidth,
-                contentModifier = Modifier.thenIf(pageBackgroundColor != null) {
+            Box(
+                modifier = Modifier.fillMaxWidth().thenIf(pageBackgroundColor != null) {
                     background(pageBackgroundColor!!)
                 },
-            )
+            ) {
+                PagerItem(
+                    page = page,
+                    pageLoader = pageLoader,
+                    contentScale = ContentScale.FillWidth,
+                )
+            }
         }
     }
 }

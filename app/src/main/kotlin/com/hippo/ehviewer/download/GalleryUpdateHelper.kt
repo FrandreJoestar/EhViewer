@@ -512,7 +512,7 @@ private fun commitStagedFile(staging: Path, dest: Path, expectedSize: Long?): Bo
         return@runCatching false
     }
     dest.delete()
-    val moved = runCatching { staging moveTo dest }.isSuccess
+    val moved = runCatching { staging moveTo dest }.isSuccess && dest.exists()
     if (!moved) {
         runCatching {
             staging sendTo dest
@@ -548,6 +548,28 @@ private fun copyPathSafely(src: Path, dest: Path): Boolean {
     }.getOrDefault(false)
 }
 
+internal const val MAX_REUSE_ARCHIVE_ENTRY_BYTES = 64L * 1024L * 1024L
+internal const val MAX_REUSE_ARCHIVE_TOTAL_BYTES = 512L * 1024L * 1024L
+
+internal inline fun copyZipEntryWithinLimit(
+    zip: ZipInputStream,
+    buffer: ByteArray,
+    maxEntryBytes: Long = MAX_REUSE_ARCHIVE_ENTRY_BYTES,
+    onChunk: (ByteArray, Int) -> Unit,
+): Long? {
+    var writtenBytes = 0L
+    while (true) {
+        val read = zip.read(buffer)
+        if (read <= 0) break
+        if (writtenBytes + read > maxEntryBytes) {
+            return null
+        }
+        onChunk(buffer, read)
+        writtenBytes += read
+    }
+    return writtenBytes.takeIf { it > 0L }
+}
+
 private fun extractMatchingFromArchive(
     archiveFile: Path,
     neededOldToNew: Map<Int, List<Int>>,
@@ -558,7 +580,8 @@ private fun extractMatchingFromArchive(
         archiveFile.read {
             ZipInputStream(asInputStream()).use { zip ->
                 val buffer = ByteArray(16 * 1024)
-                while (true) {
+                var totalExtractedBytes = 0L
+                while (totalExtractedBytes < MAX_REUSE_ARCHIVE_TOTAL_BYTES) {
                     val entry = zip.nextEntry ?: break
                     if (!entry.isDirectory) {
                         val oldIndex = extractIndexFromEntryName(entry.name)
@@ -568,19 +591,19 @@ private fun extractMatchingFromArchive(
                             val firstTarget = targetDir.resolve(perFilename(newIndices[0], ext))
                             val staging = targetDir.resolve("${firstTarget.name}.copy.tmp")
                             staging.delete()
-                            var writtenBytes = 0L
-                            val writeOk = runCatching {
+                            val remainingTotal = (MAX_REUSE_ARCHIVE_TOTAL_BYTES - totalExtractedBytes)
+                                .coerceAtMost(MAX_REUSE_ARCHIVE_ENTRY_BYTES)
+                            val writtenBytes = runCatching {
+                                var entryBytes: Long? = null
                                 staging.write {
-                                    while (true) {
-                                        val read = zip.read(buffer)
-                                        if (read <= 0) break
-                                        write(buffer, 0, read)
-                                        writtenBytes += read
+                                    entryBytes = copyZipEntryWithinLimit(zip, buffer, remainingTotal) { chunk, count ->
+                                        write(chunk, 0, count)
                                     }
                                 }
-                                writtenBytes > 0L
-                            }.getOrDefault(false)
-                            if (writeOk && commitStagedFile(staging, firstTarget, writtenBytes)) {
+                                entryBytes
+                            }.getOrNull()
+                            if (writtenBytes != null && commitStagedFile(staging, firstTarget, writtenBytes)) {
+                                totalExtractedBytes += writtenBytes
                                 reusedTargets += newIndices[0]
                                 for (i in 1 until newIndices.size) {
                                     val dupTarget = targetDir.resolve(perFilename(newIndices[i], ext))

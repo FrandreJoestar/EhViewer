@@ -1,5 +1,7 @@
 package com.hippo.ehviewer.ui.reader
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -103,5 +105,23 @@ class ReaderImageEnhanceTest {
             assertEquals(shader.count { it == '{' }, shader.count { it == '}' })
             assertEquals(shader.count { it == '(' }, shader.count { it == ')' })
         }
+    }
+
+    @Test
+    fun `computeDisplayedImageSize calculates inside and fillWidth dimensions accurately`() {
+        // ContentScale.Inside：小图保持原尺寸不放大
+        val smallInside = computeDisplayedImageSize(IntSize(1080, 1920), Size(600f, 800f), isFillWidth = false)
+        assertEquals(600f, smallInside.width, 0.01f)
+        assertEquals(800f, smallInside.height, 0.01f)
+
+        // ContentScale.Inside：大图等比缩放到屏幕内接，不受屏幕长高比虚高影响
+        val largeInside = computeDisplayedImageSize(IntSize(1080, 1920), Size(2160f, 2160f), isFillWidth = false)
+        assertEquals(1080f, largeInside.width, 0.01f)
+        assertEquals(1080f, largeInside.height, 0.01f)
+
+        // ContentScale.FillWidth：条漫模式按宽铺满计算等比高度
+        val fillWidth = computeDisplayedImageSize(IntSize(1080, 1920), Size(540f, 1000f), isFillWidth = true)
+        assertEquals(1080f, fillWidth.width, 0.01f)
+        assertEquals(2000f, fillWidth.height, 0.01f)
     }
 }

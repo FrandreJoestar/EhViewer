@@ -188,10 +188,12 @@ class SpiderDen(val info: GalleryInfo) {
             val file = resolve(tempFile.name.removeSuffix(TEMP_SUFFIX))
             file.delete()
             lock.write { fileCache.remove(file.name) }
-            // 部分设备上同一目录 rename 可能失败；退回复制到临时文件并校验长度再落盘。
-            runCatching { tempFile moveTo file }.onFailure { moveFailure ->
+            // 部分设备上同一目录 rename 可能失败（如 API 28 SAF 静默吞异常）；若目标未落盘则退回复制到临时文件并校验长度。
+            val directMoved = runCatching { tempFile moveTo file }.isSuccess && file.exists()
+            if (!directMoved) {
                 val tempSize = runCatching { tempFile.metadataOrNull()?.size }.getOrNull()
-                if (tempSize == null || tempSize <= 0L) throw moveFailure
+                    ?: error("Temp file size unavailable for ${file.name}")
+                if (tempSize <= 0L) error("Empty temp file for ${file.name}: $tempSize")
                 val staging = resolve("${file.name}.copy.tmp")
                 runCatching {
                     staging.delete()
@@ -199,7 +201,8 @@ class SpiderDen(val info: GalleryInfo) {
                     val copiedSize = staging.metadataOrNull()?.size ?: -1L
                     check(copiedSize == tempSize) { "Incomplete copy for ${file.name}: $copiedSize != $tempSize" }
                     runCatching { file.delete() }
-                    runCatching { staging moveTo file }.onFailure {
+                    val stagedMoved = runCatching { staging moveTo file }.isSuccess && file.exists()
+                    if (!stagedMoved) {
                         staging sendTo file
                         runCatching { staging.delete() }
                     }
@@ -341,7 +344,7 @@ class SpiderDen(val info: GalleryInfo) {
             val tempSize = tempFile.metadataOrNull()?.size
             check(tempSize == null || tempSize > 0L) { "Empty archive produced for $archiveName" }
             finalFile.delete()
-            val moved = runCatching { tempFile moveTo finalFile }.isSuccess
+            val moved = runCatching { tempFile moveTo finalFile }.isSuccess && finalFile.exists()
             if (!moved) {
                 tempFile sendTo finalFile
             }

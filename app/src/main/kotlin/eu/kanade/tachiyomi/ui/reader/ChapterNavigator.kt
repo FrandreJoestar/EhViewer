@@ -61,15 +61,6 @@ fun ChapterNavigator(
     val horizontalPadding = if (windowSizeClass.isExpanded) 24.dp else 16.dp
     val interactionSource = remember { MutableInteractionSource() }
     val sliderDragged by interactionSource.collectIsDraggedAsState()
-    var dragStarted by remember { mutableStateOf(false) }
-    LaunchedEffect(sliderDragged) {
-        if (sliderDragged) {
-            dragStarted = true
-        } else if (dragStarted) {
-            dragStarted = false
-            onSliderValueChangeFinished()
-        }
-    }
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding),

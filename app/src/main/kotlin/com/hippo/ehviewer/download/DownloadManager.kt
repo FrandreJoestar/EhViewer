@@ -1046,14 +1046,19 @@ object DownloadManager : CoroutineScope {
             editor.remove(gidKey)
             changed = true
         }
+        val replacedNewGids = mutableListOf<Long>()
         for ((k, v) in upgradePrefs.all) {
             if (v is Long && v == gid) {
                 editor.remove(k)
                 changed = true
+                k.toLongOrNull()?.let { replacedNewGids += it }
             }
         }
         if (changed) editor.apply()
         deleteUpgradeReplaceMarker(mAllInfoMap[gid]?.downloadDir)
+        replacedNewGids.forEach { newGid ->
+            deleteUpgradeReplaceMarker(mAllInfoMap[newGid]?.downloadDir)
+        }
     }
 
     private suspend fun removeDownloadEntryOwned(
@@ -1074,11 +1079,11 @@ object DownloadManager : CoroutineScope {
             persist { EhDB.removeDownloadDirname(info.gid) }
         } else if (deleteFiles) {
             val oldDir = info.downloadDir
-            if (oldDir != null && oldDir != preserveDir) {
+            if (oldDir != null && isSafeToDeleteDownloadDir(oldDir, downloadLocation, preserveDir)) {
                 oldDir.delete()
             }
             val oldTempDir = info.tempDownloadDir
-            if (oldTempDir != null && oldTempDir != preserveDir) {
+            if (oldTempDir != null && isSafeToDeleteDownloadDir(oldTempDir, downloadLocation, preserveDir)) {
                 oldTempDir.delete()
             }
             persist { EhDB.removeDownloadDirname(info.gid) }
@@ -1663,6 +1668,25 @@ fun ensureValidDownloadLocation(): Boolean {
 val DownloadInfo.isLocal get() = dirname?.startsWith("/") == true
 val DownloadInfo.downloadDir get() = dirname?.let {
     if (it.startsWith("/")) it.toPath() else downloadLocation / it
+}
+
+/**
+ * 删除画廊目录前的防误删保护：禁止删除下载根目录、包含下载根目录的祖先路径，以及包含 [preserveDir] 的目录。
+ */
+internal fun isSafeToDeleteDownloadDir(
+    targetDir: Path,
+    downloadRoot: Path,
+    preserveDir: Path?,
+): Boolean {
+    val target = targetDir.toString().trimEnd('/')
+    val root = downloadRoot.toString().trimEnd('/')
+    if (target.isEmpty() || target == root) return false
+    if (root.startsWith("$target/")) return false
+    if (preserveDir != null) {
+        val preserve = preserveDir.toString().trimEnd('/')
+        if (target == preserve || preserve.startsWith("$target/")) return false
+    }
+    return true
 }
 
 fun archiveThumbPath(gid: Long): Path = AppConfig.tempDir / "archive-thumb-$gid.jpg"

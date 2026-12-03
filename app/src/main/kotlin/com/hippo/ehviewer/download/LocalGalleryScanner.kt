@@ -457,6 +457,8 @@ object LocalGalleryScanner {
                 cleanupStaleOrDuplicateLocalEntries(
                     storageRoot = storage.toString(),
                     appDownloadRoots = appDownloadRoots,
+                    onlyConfiguredDownloadDir = onlyConfiguredDownloadDir,
+                    hasAllFilesAccess = hasAllFilesAccess(),
                 )
             }
         }
@@ -715,6 +717,8 @@ object LocalGalleryScanner {
     private suspend fun cleanupStaleOrDuplicateLocalEntries(
         storageRoot: String,
         appDownloadRoots: List<String>,
+        onlyConfiguredDownloadDir: Boolean,
+        hasAllFilesAccess: Boolean,
     ): Int {
         val snapshot = DownloadManager.downloadInfoList.toList()
         if (snapshot.isEmpty()) return 0
@@ -730,6 +734,22 @@ object LocalGalleryScanner {
         val genericDownloadPrefixes = listOf("$normalizedStorage/Download", "$normalizedStorage/download")
         val normalizedAppRoots = appDownloadRoots.map { it.trimEnd('/').ifEmpty { "/" } }
 
+        fun canPruneMissingPhysical(canonical: String, diskFile: File): Boolean {
+            val underPrimary = canonical == normalizedStorage || canonical.startsWith("$normalizedStorage/")
+            val mounted = if (underPrimary) {
+                true
+            } else {
+                runCatching { Environment.getExternalStorageState(diskFile) == Environment.MEDIA_MOUNTED }.getOrDefault(false)
+            }
+            return shouldPruneMissingExternalLocalEntry(
+                onlyConfiguredDownloadDir = onlyConfiguredDownloadDir,
+                hasAllFilesAccess = hasAllFilesAccess,
+                isUnderPrimaryExternalStorage = underPrimary,
+                isVolumeMounted = mounted,
+                diskExists = diskFile.exists(),
+            )
+        }
+
         val staleGids = mutableListOf<Long>()
         for (info in snapshot) {
             if (info.state != DownloadInfo.STATE_FINISH) continue
@@ -738,18 +758,25 @@ object LocalGalleryScanner {
 
             // 1. 外部压缩包如果是用旧负 GID 导入的，且同正 GID 目录已在库中，清除重复压缩包记录
             if (info.gid < 0L && isPhysical && isArchivePathName(rawDir)) {
-                val file = File(rawDir)
+                val canonicalArchive = canonicalPath(rawDir)
+                val file = File(canonicalArchive)
+                if (!file.exists()) {
+                    if (canPruneMissingPhysical(canonicalArchive, file)) {
+                        staleGids += info.gid
+                    }
+                    continue
+                }
                 if (!file.isFile) {
                     staleGids += info.gid
                     continue
                 }
-                val parsedGid = resolveArchiveGid(file.name, canonicalPath(rawDir))
+                val parsedGid = resolveArchiveGid(file.name, canonicalArchive)
                 if (parsedGid > 0L && parsedGid in validDirGids) {
                     staleGids += info.gid
                     continue
                 }
-                // 旧误扫的非画廊普通压缩包（如浏览器/网盘软件 zip）
-                if (!isReadableArchivePath(rawDir.toPath())) {
+                // 仅在具备全盘读取权限时检查是否属于旧误扫的非画廊普通压缩包，防止无权限打开导致误删
+                if (!onlyConfiguredDownloadDir && hasAllFilesAccess && !isReadableArchivePath(rawDir.toPath())) {
                     staleGids += info.gid
                     continue
                 }
@@ -760,7 +787,9 @@ object LocalGalleryScanner {
             val canonical = canonicalPath(rawDir)
             val diskFile = File(canonical)
             if (!diskFile.exists()) {
-                staleGids += info.gid
+                if (canPruneMissingPhysical(canonical, diskFile)) {
+                    staleGids += info.gid
+                }
                 continue
             }
 
@@ -1612,4 +1641,21 @@ internal fun resolveImportTarget(
         label = null,
         isInsideAppDownloadDir = true,
     )
+}
+
+/**
+ * 判断外部物理路径缺失时是否允许从数据库清理该本地条目。
+ * 当处于“仅扫下载目录”模式、未授予所有文件访问权限、或外置存储卷未挂载时，严禁因 `File.exists()` 返回 false 而误删记录。
+ */
+internal fun shouldPruneMissingExternalLocalEntry(
+    onlyConfiguredDownloadDir: Boolean,
+    hasAllFilesAccess: Boolean,
+    isUnderPrimaryExternalStorage: Boolean,
+    isVolumeMounted: Boolean,
+    diskExists: Boolean,
+): Boolean {
+    if (diskExists) return false
+    if (onlyConfiguredDownloadDir || !hasAllFilesAccess) return false
+    if (!isUnderPrimaryExternalStorage && !isVolumeMounted) return false
+    return true
 }

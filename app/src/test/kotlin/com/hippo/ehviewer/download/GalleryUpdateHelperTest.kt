@@ -2,8 +2,14 @@ package com.hippo.ehviewer.download
 
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.hippo.ehviewer.spider.SpiderInfo
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import okio.Path.Companion.toOkioPath
+import okio.Path.Companion.toPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -127,6 +133,43 @@ class GalleryUpdateHelperTest {
             assertNull(readUpgradeReplaceMarker(targetDir))
         } finally {
             rootDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun isSafeToDeleteDownloadDirBlocksRootAncestorsAndPreservedDir() {
+        val root = "/storage/emulated/0/Download/EhViewer".toPath()
+        val preserve = "/storage/emulated/0/Download/EhViewer/2000-NewVersion".toPath()
+
+        assertFalse(isSafeToDeleteDownloadDir(root, root, preserve))
+        assertFalse(isSafeToDeleteDownloadDir("/storage/emulated/0/Download".toPath(), root, preserve))
+        assertFalse(isSafeToDeleteDownloadDir("/storage".toPath(), root, preserve))
+        assertFalse(isSafeToDeleteDownloadDir(preserve, root, preserve))
+        assertFalse(isSafeToDeleteDownloadDir("/storage/emulated/0/Download/EhViewer".toPath(), root, preserve))
+        assertTrue(isSafeToDeleteDownloadDir("/storage/emulated/0/Download/EhViewer/1000-OldVersion".toPath(), root, preserve))
+    }
+
+    @Test
+    fun copyZipEntryWithinLimitRejectsOversizedEntry() {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            zos.putNextEntry(ZipEntry("0001.jpg"))
+            zos.write(ByteArray(1024) { 0x2A })
+            zos.closeEntry()
+        }
+        val buffer = ByteArray(256)
+        ZipInputStream(ByteArrayInputStream(baos.toByteArray())).use { zip ->
+            zip.nextEntry
+            assertNull(copyZipEntryWithinLimit(zip, buffer, maxEntryBytes = 512L) { _, _ -> })
+        }
+        ZipInputStream(ByteArrayInputStream(baos.toByteArray())).use { zip ->
+            zip.nextEntry
+            var total = 0L
+            val result = copyZipEntryWithinLimit(zip, buffer, maxEntryBytes = 2048L) { _, count ->
+                total += count
+            }
+            assertEquals(1024L, result)
+            assertEquals(1024L, total)
         }
     }
 }

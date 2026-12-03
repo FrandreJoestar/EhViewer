@@ -2,8 +2,8 @@ package com.hippo.ehviewer.ui.reader
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -220,30 +220,31 @@ private fun createThumbnailFromCoilImage(coilImage: coil3.Image?): Bitmap? = run
                     return scaleBitmapToPreview(bmp)
                 }
             }
-            val rawW = drawable.intrinsicWidth.takeIf { it > 0 } ?: SEEKBAR_PREVIEW_MAX_DIM_PX
-            val rawH = drawable.intrinsicHeight.takeIf { it > 0 } ?: SEEKBAR_PREVIEW_MAX_DIM_PX
-            val scale = minOf(1f, SEEKBAR_PREVIEW_MAX_DIM_PX.toFloat() / maxOf(rawW, rawH))
-            val targetW = (rawW * scale).toInt().coerceAtLeast(1)
-            val targetH = (rawH * scale).toInt().coerceAtLeast(1)
-            val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(out)
-            drawable.setBounds(0, 0, targetW, targetH)
-            drawable.draw(canvas)
-            out
+            // 动图/非 BitmapDrawable 不在 IO 线程触摸主线程 UI Drawable，回退磁盘或缓存流按采样率解码首帧。
+            null
         }
         else -> null
     }
 }.getOrNull()
 
-private fun scaleBitmapToPreview(src: Bitmap): Bitmap {
-    val longest = maxOf(src.width, src.height)
+private fun scaleBitmapToPreview(src: Bitmap): Bitmap? {
+    val soft = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && src.config == Bitmap.Config.HARDWARE) {
+        src.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+    } else {
+        src
+    }
+    val longest = maxOf(soft.width, soft.height)
     if (longest <= SEEKBAR_PREVIEW_MAX_DIM_PX) {
-        return src.copy(Bitmap.Config.ARGB_8888, false)
+        return if (soft !== src) soft else soft.copy(Bitmap.Config.ARGB_8888, false)
     }
     val ratio = SEEKBAR_PREVIEW_MAX_DIM_PX.toFloat() / longest.toFloat()
-    val dstW = (src.width * ratio).toInt().coerceAtLeast(1)
-    val dstH = (src.height * ratio).toInt().coerceAtLeast(1)
-    return Bitmap.createScaledBitmap(src, dstW, dstH, true)
+    val dstW = (soft.width * ratio).toInt().coerceAtLeast(1)
+    val dstH = (soft.height * ratio).toInt().coerceAtLeast(1)
+    val scaled = Bitmap.createScaledBitmap(soft, dstW, dstH, true)
+    if (soft !== src && scaled !== soft) {
+        soft.recycle()
+    }
+    return scaled
 }
 
 private fun decodeSampledBitmapFromPath(src: PathSource): Bitmap? = runCatching {

@@ -262,12 +262,20 @@ fun PagerItem(
                 val enhanceMode = ReaderImageEnhanceMode.fromPrefValue(enhanceModeRaw)
                 val bypassEnhance = ReaderImageEnhancePreviewState.holdingOriginal
                 var drawnSize by remember { mutableStateOf(IntSize.Zero) }
+                val postColorMatrix = when {
+                    grayScale && invert -> grayScaleAndInvertMatrix.values
+                    grayScale -> grayScaleMatrix.values
+                    invert -> invertMatrix.values
+                    else -> null
+                }
                 val enhanceEffect = rememberImageEnhanceRenderEffect(
                     mode = enhanceMode,
                     strengthPercent = enhanceStrength,
                     drawnSize = drawnSize,
                     intrinsicSize = displayPainter.intrinsicSize,
                     bypass = bypassEnhance,
+                    isFillWidth = contentScale == ContentScale.FillWidth,
+                    postColorMatrix = postColorMatrix,
                 )
                 Image(
                     // DrawablePainter <: RememberObserver
@@ -284,11 +292,15 @@ fun PagerItem(
                             graphicsLayer { renderEffect = enhanceEffect }
                         },
                     contentScale = contentScale,
-                    colorFilter = when {
-                        grayScale && invert -> grayScaleAndInvertFilter
-                        grayScale -> grayScaleFilter
-                        invert -> invertFilter
-                        else -> null
+                    colorFilter = if (enhanceEffect != null) {
+                        null
+                    } else {
+                        when {
+                            grayScale && invert -> grayScaleAndInvertFilter
+                            grayScale -> grayScaleFilter
+                            invert -> invertFilter
+                            else -> null
+                        }
                     },
                 )
             } ?: Spacer(modifier = modifier.fillMaxWidth().aspectRatio(DEFAULT_ASPECT))

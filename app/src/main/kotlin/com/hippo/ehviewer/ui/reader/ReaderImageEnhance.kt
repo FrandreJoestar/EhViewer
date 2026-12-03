@@ -1,5 +1,6 @@
 package com.hippo.ehviewer.ui.reader
 
+import android.graphics.ColorMatrixColorFilter as AndroidColorMatrixColorFilter
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -53,6 +55,26 @@ internal fun isGpuImageEnhanceSupported(sdkInt: Int = Build.VERSION.SDK_INT): Bo
 
 internal fun normalizeEnhanceStrength(percent: Int): Float =
     percent.coerceIn(10, 100) / 100f
+
+internal fun computeDisplayedImageSize(
+    containerSize: IntSize,
+    intrinsicSize: Size,
+    isFillWidth: Boolean,
+): Size {
+    val cw = containerSize.width.toFloat()
+    val ch = containerSize.height.toFloat()
+    if (cw <= 0f || ch <= 0f || !intrinsicSize.isSpecified || intrinsicSize.width <= 0f || intrinsicSize.height <= 0f) {
+        return Size(cw, ch)
+    }
+    val srcW = intrinsicSize.width
+    val srcH = intrinsicSize.height
+    val scale = if (isFillWidth) {
+        cw / srcW
+    } else {
+        min(1f, min(cw / srcW, ch / srcH))
+    }
+    return Size(srcW * scale, srcH * scale)
+}
 
 /**
  * 根据绘制尺寸与原图固有尺寸计算量化后的采样步长，避免缩放微调导致频繁重建 RenderEffect。
@@ -391,6 +413,8 @@ internal fun rememberImageEnhanceRenderEffect(
     drawnSize: IntSize,
     intrinsicSize: Size,
     bypass: Boolean = false,
+    isFillWidth: Boolean = false,
+    postColorMatrix: FloatArray? = null,
 ): RenderEffect? {
     if (bypass || mode == ReaderImageEnhanceMode.OFF || !isGpuImageEnhanceSupported()) {
         return null
@@ -400,6 +424,8 @@ internal fun rememberImageEnhanceRenderEffect(
         strengthPercent = strengthPercent,
         drawnSize = drawnSize,
         intrinsicSize = intrinsicSize,
+        isFillWidth = isFillWidth,
+        postColorMatrix = postColorMatrix,
     )
 }
 
@@ -410,14 +436,17 @@ private fun rememberGpuRenderEffectApi33(
     strengthPercent: Int,
     drawnSize: IntSize,
     intrinsicSize: Size,
+    isFillWidth: Boolean,
+    postColorMatrix: FloatArray?,
 ): RenderEffect? {
     val srcW = if (intrinsicSize.isSpecified) intrinsicSize.width else 0f
     val srcH = if (intrinsicSize.isSpecified) intrinsicSize.height else 0f
+    val displayedSize = computeDisplayedImageSize(drawnSize, intrinsicSize, isFillWidth)
     val passSpecs = buildEnhancePassSpecs(
         mode = mode,
         strengthPercent = strengthPercent,
-        drawnWidth = drawnSize.width.toFloat(),
-        drawnHeight = drawnSize.height.toFloat(),
+        drawnWidth = displayedSize.width,
+        drawnHeight = displayedSize.height,
         srcWidth = srcW,
         srcHeight = srcH,
     )
@@ -431,7 +460,7 @@ private fun rememberGpuRenderEffectApi33(
     } ?: return null
     if (shaders.size != passSpecs.size) return null
 
-    return remember(shaders, passSpecs) {
+    return remember(shaders, passSpecs, postColorMatrix) {
         runCatching {
             shaders.forEachIndexed { index, shader ->
                 val spec = passSpecs[index]
@@ -442,6 +471,12 @@ private fun rememberGpuRenderEffectApi33(
             for (i in 1 until shaders.size) {
                 val next = AndroidRenderEffect.createRuntimeShaderEffect(shaders[i], "content")
                 chain = AndroidRenderEffect.createChainEffect(next, chain)
+            }
+            if (postColorMatrix != null) {
+                chain = AndroidRenderEffect.createColorFilterEffect(
+                    AndroidColorMatrixColorFilter(postColorMatrix),
+                    chain,
+                )
             }
             chain.asComposeRenderEffect()
         }.getOrNull()

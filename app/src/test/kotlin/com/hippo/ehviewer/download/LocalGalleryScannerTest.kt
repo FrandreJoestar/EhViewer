@@ -394,4 +394,58 @@ class LocalGalleryScannerTest {
         )
         assertEquals(job1, seenPrev)
     }
+
+    @Test
+    fun shouldPruneMissingExternalLocalEntryProtectsNoPermissionAndUnmountedVolumes() {
+        // 磁盘实际存在时不清理
+        assertFalse(
+            shouldPruneMissingExternalLocalEntry(
+                onlyConfiguredDownloadDir = false,
+                hasAllFilesAccess = true,
+                isUnderPrimaryExternalStorage = true,
+                isVolumeMounted = true,
+                diskExists = true,
+            ),
+        )
+        // 仅扫描配置下载目录（无 extraRoots）时绝不误删外部本地记录
+        assertFalse(
+            shouldPruneMissingExternalLocalEntry(
+                onlyConfiguredDownloadDir = true,
+                hasAllFilesAccess = true,
+                isUnderPrimaryExternalStorage = true,
+                isVolumeMounted = true,
+                diskExists = false,
+            ),
+        )
+        // 缺失所有文件访问权限时绝不误删外部本地记录
+        assertFalse(
+            shouldPruneMissingExternalLocalEntry(
+                onlyConfiguredDownloadDir = false,
+                hasAllFilesAccess = false,
+                isUnderPrimaryExternalStorage = true,
+                isVolumeMounted = true,
+                diskExists = false,
+            ),
+        )
+        // 外置存储卷未挂载时绝不误删
+        assertFalse(
+            shouldPruneMissingExternalLocalEntry(
+                onlyConfiguredDownloadDir = false,
+                hasAllFilesAccess = true,
+                isUnderPrimaryExternalStorage = false,
+                isVolumeMounted = false,
+                diskExists = false,
+            ),
+        )
+        // 完整全盘权限且对应存储可用、文件确实消失时才清理
+        assertTrue(
+            shouldPruneMissingExternalLocalEntry(
+                onlyConfiguredDownloadDir = false,
+                hasAllFilesAccess = true,
+                isUnderPrimaryExternalStorage = true,
+                isVolumeMounted = true,
+                diskExists = false,
+            ),
+        )
+    }
 }
