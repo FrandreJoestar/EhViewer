@@ -110,16 +110,16 @@ jobs:
             base="$(basename "$apk")"
             case "$base" in
               *arm64-v8a*)
-                cp "$apk" "release-assets/EhViewer-${VERSION}-default-arm64-v8a.apk"
+                cp "$apk" "release-assets/EhViewer-${VERSION}-arm64-v8a.apk"
                 ;;
               *x86_64*)
-                cp "$apk" "release-assets/EhViewer-${VERSION}-default-x86_64.apk"
+                cp "$apk" "release-assets/EhViewer-${VERSION}-x86_64.apk"
                 ;;
               *armeabi-v7a*)
-                cp "$apk" "release-assets/EhViewer-${VERSION}-default-armeabi-v7a.apk"
+                cp "$apk" "release-assets/EhViewer-${VERSION}-armeabi-v7a.apk"
                 ;;
               *universal*)
-                cp "$apk" "release-assets/EhViewer-${VERSION}-default-universal.apk"
+                cp "$apk" "release-assets/EhViewer-${VERSION}-universal.apk"
                 ;;
             esac
           done
