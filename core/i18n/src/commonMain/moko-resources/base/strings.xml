@@ -797,5 +797,6 @@
     <string name="fab_start">Start</string>
     <string name="fab_pause">Pause</string>
     <string name="parent_gallery_chip">Parent gallery</string>
+    <string name="me_reset_limits_confirm">Spend %1$d GP to reset image limits?</string>
     <!-- Tachiyomi Reader End-->
 </resources>

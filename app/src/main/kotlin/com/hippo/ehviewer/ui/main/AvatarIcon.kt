@@ -86,6 +86,23 @@ private val limitFlow: StateFlow<Result> = refreshEvent.conflate()
     .let { src -> merge(src, invalidateEvent.map { none() }) }
     .stateIn(limitScope, SharingStarted.Eagerly, none())
 
+internal val imageLimitFlow: StateFlow<Result>
+    get() = limitFlow
+
+internal suspend fun refreshImageLimits() {
+    refreshEvent.emit(Unit)
+}
+
+internal suspend fun invalidateImageLimits() {
+    invalidateEvent.emit(Unit)
+}
+
+internal suspend fun resetImageLimitsAndRefresh() {
+    invalidateEvent.emit(Unit)
+    EhEngine.resetImageLimits()
+    refreshEvent.emit(Unit)
+}
+
 @Composable
 context(_: CoroutineScope, _: DialogState, _: SnackbarHostState, _: DestinationsNavigator)
 fun AvatarIcon() {
@@ -155,9 +172,7 @@ fun AvatarIcon() {
                                                 onClick = {
                                                     launchIO {
                                                         runSwallowingWithUI {
-                                                            invalidateEvent.emit(Unit)
-                                                            EhEngine.resetImageLimits()
-                                                            refreshEvent.emit(Unit)
+                                                            resetImageLimitsAndRefresh()
                                                         }
                                                     }
                                                 },

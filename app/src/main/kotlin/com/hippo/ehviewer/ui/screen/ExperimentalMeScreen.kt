@@ -2,6 +2,7 @@ package com.hippo.ehviewer.ui.screen
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
@@ -31,11 +32,16 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -47,6 +53,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,12 +79,15 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.cachedIn
 import androidx.paging.compose.collectAsLazyPagingItems
+import arrow.core.Either
 import coil3.compose.AsyncImage
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.ui.icons.EhIcons
 import com.ehviewer.core.ui.icons.filled.SadPanda
 import com.ehviewer.core.ui.util.rememberInVM
+import com.ehviewer.core.util.launch
+import com.ehviewer.core.util.launchIO
 import com.ehviewer.core.util.withIOContext
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
@@ -89,16 +100,23 @@ import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.HistoryScreenDestination
 import com.hippo.ehviewer.ui.destinations.HomePageScreenDestination
 import com.hippo.ehviewer.ui.main.AvatarIcon
+import com.hippo.ehviewer.ui.main.FundsItem
+import com.hippo.ehviewer.ui.main.imageLimitFlow
+import com.hippo.ehviewer.ui.main.invalidateImageLimits
+import com.hippo.ehviewer.ui.main.refreshImageLimits
 import com.hippo.ehviewer.ui.main.requestOf
+import com.hippo.ehviewer.ui.main.resetImageLimitsAndRefresh
 import com.hippo.ehviewer.ui.navToReader
 import com.hippo.ehviewer.ui.settings.AboutSettingsContent
 import com.hippo.ehviewer.ui.settings.AdvancedSettingsContent
 import com.hippo.ehviewer.ui.settings.DownloadSettingsContent
 import com.hippo.ehviewer.ui.settings.EhSettingsContent
 import com.hippo.ehviewer.ui.settings.PrivacySettingsContent
+import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import moe.tarsin.coroutines.runSwallowingWithUI
 import moe.tarsin.navigate
 
 private data class ContinueReadingItem(
@@ -168,6 +186,15 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
         }
     }
 
+    val limitResult by imageLimitFlow.collectAsState()
+    LaunchedEffect(hasSignedIn, resumeTick) {
+        if (hasSignedIn) {
+            refreshImageLimits()
+        } else {
+            invalidateImageLimits()
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -182,54 +209,199 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
             fontWeight = FontWeight.Bold,
         )
 
-        // 账号 + 站点切换卡 + 头像配额按钮
+        // 账号 + 站点切换卡 + My Home 图片配额与 GP/Credits 仪表盘
         ElevatedCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AvatarIcon()
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = displayName ?: stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = when {
-                            !hasSignedIn -> stringResource(R.string.guest_mode)
-                            gallerySite == 1 -> "ExHentai"
-                            else -> "E-Hentai"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (hasSignedIn) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.width(104.dp)) {
-                        SegmentedButton(
-                            selected = gallerySite == 0,
-                            onClick = { gallerySite = 0 },
-                            shape = SegmentedButtonDefaults.itemShape(0, 2),
-                            modifier = Modifier.weight(1f),
-                            icon = {},
-                            label = { Text(text = "E", maxLines = 1, softWrap = false) },
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AvatarIcon()
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = displayName ?: stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        SegmentedButton(
-                            selected = gallerySite == 1,
-                            onClick = { gallerySite = 1 },
-                            shape = SegmentedButtonDefaults.itemShape(1, 2),
-                            modifier = Modifier.weight(1f),
-                            icon = {},
-                            label = { Text(text = "EX", maxLines = 1, softWrap = false) },
+                        Text(
+                            text = when {
+                                !hasSignedIn -> stringResource(R.string.guest_mode)
+                                gallerySite == 1 -> "ExHentai"
+                                else -> "E-Hentai"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (hasSignedIn) {
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.width(104.dp)) {
+                            SegmentedButton(
+                                selected = gallerySite == 0,
+                                onClick = { gallerySite = 0 },
+                                shape = SegmentedButtonDefaults.itemShape(0, 2),
+                                modifier = Modifier.weight(1f),
+                                icon = {},
+                                label = { Text(text = "E", maxLines = 1, softWrap = false) },
+                            )
+                            SegmentedButton(
+                                selected = gallerySite == 1,
+                                onClick = { gallerySite = 1 },
+                                shape = SegmentedButtonDefaults.itemShape(1, 2),
+                                modifier = Modifier.weight(1f),
+                                icon = {},
+                                label = { Text(text = "EX", maxLines = 1, softWrap = false) },
+                            )
+                        }
+                    }
+                }
+                if (hasSignedIn) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                    limitResult.fold(
+                        ifEmpty = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Text(
+                                    text = stringResource(R.string.please_wait),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        ifSome = { current ->
+                            when (current) {
+                                is Either.Left -> {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = current.value,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = { launchIO { refreshImageLimits() } }) {
+                                            Text(text = stringResource(R.string.search_rec_retry))
+                                        }
+                                    }
+                                }
+                                is Either.Right -> {
+                                    val (limits, funds) = current.value
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = stringResource(R.string.image_limits),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                val limitText = when (limits.maximum) {
+                                                    -1 -> stringResource(R.string.image_limits_restricted)
+                                                    0 -> stringResource(R.string.image_limits_normal)
+                                                    else -> "${limits.current} / ${limits.maximum}"
+                                                }
+                                                Text(
+                                                    text = limitText,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { launchIO { refreshImageLimits() } },
+                                                modifier = Modifier.size(32.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Refresh,
+                                                    contentDescription = stringResource(R.string.refresh),
+                                                    modifier = Modifier.size(18.dp),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                        if (limits.maximum > 0) {
+                                            val ratio = (limits.current.toFloat() / limits.maximum).coerceIn(0f, 1f)
+                                            val animatedProgress by animateFloatAsState(targetValue = ratio)
+                                            LinearProgressIndicator(
+                                                progress = { animatedProgress },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(6.dp)
+                                                    .clip(RoundedCornerShape(3.dp)),
+                                                color = if (ratio >= 0.8f) {
+                                                    MaterialTheme.colorScheme.error
+                                                } else {
+                                                    MaterialTheme.colorScheme.primary
+                                                },
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                FundsItem(type = "GP", amount = funds.gp)
+                                                FundsItem(type = "C", amount = funds.credit)
+                                            }
+                                            if (limits.resetCost > 0) {
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        launch {
+                                                            awaitConfirmationOrCancel(
+                                                                confirmText = R.string.reset,
+                                                                title = R.string.image_limits,
+                                                            ) {
+                                                                Text(text = stringResource(R.string.me_reset_limits_confirm, limits.resetCost))
+                                                            }
+                                                            launchIO {
+                                                                runSwallowingWithUI {
+                                                                    resetImageLimitsAndRefresh()
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.RestartAlt,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = stringResource(R.string.reset_cost, limits.resetCost),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
                 }
             }
         }

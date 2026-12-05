@@ -757,6 +757,7 @@
     <string name="fab_start">開始下載</string>
     <string name="fab_pause">暫停下載</string>
     <string name="parent_gallery_chip">舊版本</string>
+    <string name="me_reset_limits_confirm">確定花費 %1$d GP 重置圖片配額嗎？</string>
     <!-- Tachiyomi Reader End-->
 </resources>
 
