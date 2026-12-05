@@ -732,6 +732,8 @@
     <string name="search_history_title">搜尋紀錄</string>
     <string name="search_filter_select_all">全選</string>
     <string name="search_filter_clear_all">清空</string>
+    <string name="settings_read_origin_image">線上觀看原圖</string>
+    <string name="settings_read_origin_image_summary">僅控制線上閱讀是否載入原圖，與背景下載互不影響（可能消耗更多配額或 GP）</string>
     <!-- Tachiyomi Reader End-->
 </resources>
 

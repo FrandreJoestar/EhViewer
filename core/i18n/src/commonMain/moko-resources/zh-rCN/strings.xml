@@ -754,5 +754,7 @@
     <string name="search_history_title">搜索记录</string>
     <string name="search_filter_select_all">全选</string>
     <string name="search_filter_clear_all">清空</string>
+    <string name="settings_read_origin_image">在线观看原图</string>
+    <string name="settings_read_origin_image_summary">仅控制在线阅读是否加载原图，与后台下载互不影响（可能消耗更多配额或 GP）</string>
     <!-- Tachiyomi Reader End-->
 </resources>

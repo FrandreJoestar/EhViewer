@@ -584,7 +584,12 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             var originImageUrl: String? = null
             var error: String? = null
             var forceHtml = false
-            val original = Settings.downloadOriginImage.value || orgImg
+            val original = shouldRequestOriginalImage(
+                isDownloadMode = isDownloadMode,
+                readOriginImage = Settings.readOriginImage.value,
+                downloadOriginImage = Settings.downloadOriginImage.value,
+                forceOriginal = orgImg,
+            )
             runSuspendCatching {
                 repeat(3) { retries ->
                     var imageUrl: String? = null
@@ -692,3 +697,13 @@ private const val WORKER_DEBUG_TAG = "SpiderQueenWorker"
 private fun check509(url: String) {
     if (Url509Regex.matches(url)) throw QuotaExceededException()
 }
+
+/**
+ * 按当前运行模式（在线阅读 vs 后台下载）独立判断是否请求原图；单页强制查看原图始终优先。
+ */
+internal fun shouldRequestOriginalImage(
+    isDownloadMode: Boolean,
+    readOriginImage: Boolean,
+    downloadOriginImage: Boolean,
+    forceOriginal: Boolean,
+): Boolean = forceOriginal || if (isDownloadMode) downloadOriginImage else readOriginImage

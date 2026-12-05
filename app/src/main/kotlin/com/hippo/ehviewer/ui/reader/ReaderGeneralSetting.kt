@@ -57,6 +57,10 @@ fun ReaderGeneralSetting() = Column(modifier = Modifier.verticalScroll(rememberS
         title = stringResource(id = R.string.pref_keep_screen_on),
         field = Settings.keepScreenOn.asMutableState(),
     )
+    SwitchChoice(
+        title = stringResource(id = R.string.settings_read_origin_image),
+        field = Settings.readOriginImage.asMutableState(),
+    )
     val autoPageTurn = Settings.autoPageTurn.asMutableState()
     SwitchChoice(
         title = stringResource(id = R.string.pref_auto_page_turn),

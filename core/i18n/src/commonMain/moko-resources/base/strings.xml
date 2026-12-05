@@ -772,5 +772,7 @@
     <string name="search_history_title">Search history</string>
     <string name="search_filter_select_all">Select all</string>
     <string name="search_filter_clear_all">Clear</string>
+    <string name="settings_read_origin_image">View original image online</string>
+    <string name="settings_read_origin_image_summary">Load original images when reading online (independent of downloads; may consume quota or GP)</string>
     <!-- Tachiyomi Reader End-->
 </resources>

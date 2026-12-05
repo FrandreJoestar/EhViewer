@@ -80,4 +80,20 @@ class SpiderInfoTest {
         assertFalse(changed)
         assertEquals(1102, info.pages)
     }
+
+    @Test
+    fun shouldRequestOriginalImageSeparatesReadAndDownloadModes() {
+        // 两者均关闭时仅单页强制查看原图触发
+        assertFalse(shouldRequestOriginalImage(isDownloadMode = false, readOriginImage = false, downloadOriginImage = false, forceOriginal = false))
+        assertFalse(shouldRequestOriginalImage(isDownloadMode = true, readOriginImage = false, downloadOriginImage = false, forceOriginal = false))
+        assertTrue(shouldRequestOriginalImage(isDownloadMode = false, readOriginImage = false, downloadOriginImage = false, forceOriginal = true))
+
+        // 仅开启后台下载原图时，在线观看仍走省流重采样，后台下载走原图
+        assertFalse(shouldRequestOriginalImage(isDownloadMode = false, readOriginImage = false, downloadOriginImage = true, forceOriginal = false))
+        assertTrue(shouldRequestOriginalImage(isDownloadMode = true, readOriginImage = false, downloadOriginImage = true, forceOriginal = false))
+
+        // 仅开启在线观看原图时，后台下载仍走省流重采样，在线观看走原图
+        assertTrue(shouldRequestOriginalImage(isDownloadMode = false, readOriginImage = true, downloadOriginImage = false, forceOriginal = false))
+        assertFalse(shouldRequestOriginalImage(isDownloadMode = true, readOriginImage = true, downloadOriginImage = false, forceOriginal = false))
+    }
 }
