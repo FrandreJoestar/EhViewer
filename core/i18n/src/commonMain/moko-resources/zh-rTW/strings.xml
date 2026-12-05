@@ -777,6 +777,22 @@
     <string name="uconfig_tag_sort">標籤排序方式</string>
     <string name="uconfig_favorites_sort">雲端收藏預設排序</string>
     <string name="uconfig_web_fallback_hint">未在此顯示的其餘原站選項會自動原樣保留，不會被重置；如需調整更多細項，可點右上角圖示隨時切到網頁版。</string>
+    <string name="mytags_updated">我的標籤已同步至雲端</string>
+    <string name="mytags_deleted">已從我的標籤移除</string>
+    <string name="mytags_action_failed">同步我的標籤失敗</string>
+    <string name="mytags_add_tag">新增標籤規則</string>
+    <string name="mytags_tag_name">標籤名稱（如 female:catgirl）</string>
+    <string name="mytags_search_hint">篩選已有標籤…</string>
+    <string name="mytags_filter_all">全部 (%1$d)</string>
+    <string name="mytags_filter_watched">已關注 (%1$d)</string>
+    <string name="mytags_filter_hidden">已屏蔽 (%1$d)</string>
+    <string name="mytags_empty">暫無標籤規則，點右下角 + 新增</string>
+    <string name="mytags_watched">關注（高光並推送至訂閱頁）</string>
+    <string name="mytags_hidden">屏蔽（從原站清單中隱藏）</string>
+    <string name="mytags_weight">標籤權重：%1$d</string>
+    <string name="mytags_highlight_color">高光色</string>
+    <string name="mytags_quick_watch">雲端關注此標籤（My Tags）</string>
+    <string name="mytags_quick_hide">雲端屏蔽此標籤（My Tags）</string>
     <!-- Tachiyomi Reader End-->
 </resources>
 

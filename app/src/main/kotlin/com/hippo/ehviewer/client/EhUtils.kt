@@ -168,6 +168,7 @@ object EhUtils {
 
     fun signOut() {
         EhCookieStore.removeAllCookies()
+        MyTagsStore.clear()
         Settings.displayName.value = null
         Settings.hasSignedIn.value = false
         Settings.gallerySite.value = EhUrl.SITE_E

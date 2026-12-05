@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,9 @@ import com.ehviewer.core.ui.util.TransitionsVisibilityScope
 import com.ehviewer.core.ui.util.listThumbGenerator
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.client.EhUtils
+import com.hippo.ehviewer.client.MyTagsStore
+import com.hippo.ehviewer.client.parser.MyTagsParser
+import com.hippo.ehviewer.client.parser.resolveHighlightColorHex
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.isLocal
 import com.hippo.ehviewer.util.FavouriteStatusRouter
@@ -162,11 +167,31 @@ fun GalleryInfoListItem(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val categoryColor = EhUtils.getCategoryColor(info.category)
                     val categoryText = EhUtils.getCategory(info.category).uppercase()
+                    val myTagRules by MyTagsStore.rulesFlow.collectAsState()
+                    val myTagsPage by MyTagsStore.pageFlow.collectAsState()
+                    val highlightArgb = remember(info.simpleTags, myTagRules, myTagsPage) {
+                        val page = myTagsPage
+                        if (page != null && page.tagsetEnabled) {
+                            resolveHighlightColorHex(info.simpleTags, myTagRules, page.tagsetColorHex)
+                                ?.let(MyTagsParser::parseColorArgbOrNull)
+                        } else {
+                            null
+                        }
+                    }
                     Text(
                         text = categoryText,
                         modifier = Modifier.clip(ShapeDefaults.Small).background(categoryColor).padding(vertical = 2.dp, horizontal = 8.dp),
                         color = EhUtils.getCategoryTextColor(categoryColor),
                     )
+                    if (highlightArgb != null) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(Color(highlightArgb)),
+                        )
+                    }
                     Spacer(modifier = Modifier.weight(1f))
                     Text(text = info.posted.orEmpty())
                 }
@@ -242,6 +267,27 @@ fun GalleryInfoGridItem(
             }
         }
         val categoryColor = EhUtils.getCategoryColor(info.category)
+        val myTagRules by MyTagsStore.rulesFlow.collectAsState()
+        val myTagsPage by MyTagsStore.pageFlow.collectAsState()
+        val highlightArgb = remember(info.simpleTags, myTagRules, myTagsPage) {
+            val page = myTagsPage
+            if (page != null && page.tagsetEnabled) {
+                resolveHighlightColorHex(info.simpleTags, myTagRules, page.tagsetColorHex)
+                    ?.let(MyTagsParser::parseColorArgbOrNull)
+            } else {
+                null
+            }
+        }
+        if (highlightArgb != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(Color(highlightArgb)),
+            )
+        }
         Badge(
             modifier = Modifier.align(Alignment.TopEnd).widthIn(min = 32.dp).height(24.dp),
             containerColor = categoryColor,

@@ -30,6 +30,7 @@ object EhUrl {
     const val API_EX = "https://s.exhentai.org/api.php"
     const val FAV_PATH = "favorites.php"
     const val WATCHED_PATH = "watched"
+    const val MY_TAGS_PATH = "mytags"
     const val URL_UCONFIG_EX = HOST_EX + "uconfig.php"
     const val URL_MY_TAGS_EX = HOST_EX + "mytags"
     const val HOST_E = "https://$DOMAIN_E/"

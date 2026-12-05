@@ -124,6 +124,7 @@ import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhFilter.remember
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.EhUtils
+import com.hippo.ehviewer.client.MyTagsStore
 import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.client.exception.EhException
 import com.hippo.ehviewer.client.exception.NoHathClientException
@@ -936,6 +937,10 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
         val upTag = stringResource(R.string.tag_vote_up)
         val downTag = stringResource(R.string.tag_vote_down)
         val withDraw = stringResource(R.string.tag_vote_withdraw)
+        val cloudWatchTag = stringResource(R.string.mytags_quick_watch)
+        val cloudHideTag = stringResource(R.string.mytags_quick_hide)
+        val cloudTagUpdated = stringResource(R.string.mytags_updated)
+        val cloudTagFailed = stringResource(R.string.mytags_action_failed)
         fun search(tag: String) = navigate(ListUrlBuilder(mode = ListUrlBuilder.MODE_TAG, keyword = tag).asDst())
         GalleryTags(
             tagGroups = tags,
@@ -962,6 +967,26 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
                             awaitConfirmationOrCancel { Text(text = stringResource(R.string.filter_the_tag, tag)) }
                             Filter(FilterMode.TAG, tag).remember()
                             snackbar(filterAdded)
+                        }
+                        if (Settings.hasSignedIn.value) {
+                            onSelect(cloudWatchTag) {
+                                runSuspendCatching {
+                                    MyTagsStore.upsertTag(tagName = tag, watched = true, hidden = false)
+                                }.onSuccess {
+                                    snackbar(cloudTagUpdated)
+                                }.onFailure { err ->
+                                    snackbar("$cloudTagFailed: ${err.displayString()}")
+                                }
+                            }
+                            onSelect(cloudHideTag) {
+                                runSuspendCatching {
+                                    MyTagsStore.upsertTag(tagName = tag, watched = false, hidden = true)
+                                }.onSuccess {
+                                    snackbar(cloudTagUpdated)
+                                }.onFailure { err ->
+                                    snackbar("$cloudTagFailed: ${err.displayString()}")
+                                }
+                            }
                         }
                         if (galleryDetail.apiUid >= 0) {
                             when (vote) {

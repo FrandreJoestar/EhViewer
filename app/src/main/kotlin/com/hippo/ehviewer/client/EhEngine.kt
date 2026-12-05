@@ -52,6 +52,8 @@ import com.hippo.ehviewer.client.parser.GalleryMultiPageViewerPTokenParser
 import com.hippo.ehviewer.client.parser.GalleryPageParser
 import com.hippo.ehviewer.client.parser.GalleryTokenApiParser
 import com.hippo.ehviewer.client.parser.HomeParser
+import com.hippo.ehviewer.client.parser.MyTagsPage
+import com.hippo.ehviewer.client.parser.MyTagsParser
 import com.hippo.ehviewer.client.parser.ProfileParser
 import com.hippo.ehviewer.client.parser.RateGalleryResult
 import com.hippo.ehviewer.client.parser.SignInParser
@@ -294,6 +296,98 @@ object EhEngine {
             Settings.favCat = snapshot.favoriteCategories.toTypedArray()
         }
         return snapshot
+    }
+
+    /**
+     * 拉取并解析云端「我的标签（My Tags）」指定标签集。
+     */
+    suspend fun getMyTags(tagsetId: Int? = null): MyTagsPage {
+        val url = ehUrl(
+            path = EhUrl.MY_TAGS_PATH,
+        ) {
+            if (tagsetId != null && tagsetId > 0) {
+                addQueryParameter("tagset", tagsetId.toString())
+            }
+        }.buildString()
+        val html = ehRequest(url, EhUrl.referer).fetchUsingAsText { this }
+        return MyTagsParser.parse(html)
+    }
+
+    /**
+     * 向指定 Tagset 新增一条云端标签规则并返回最新解析结果。
+     */
+    suspend fun addMyTag(
+        tagsetId: Int,
+        tagName: String,
+        watched: Boolean,
+        hidden: Boolean,
+        colorHex: String?,
+        weight: Int,
+    ): MyTagsPage {
+        val url = ehUrl(EhUrl.MY_TAGS_PATH) {
+            if (tagsetId > 0) addQueryParameter("tagset", tagsetId.toString())
+        }.buildString()
+        val html = ehRequest(url, url, EhUrl.origin) {
+            formBody {
+                append("usertag_action", "add")
+                append("usertag_target", "0")
+                append("tagname_new", tagName)
+                if (watched) append("tagwatch_new", "on")
+                if (hidden) append("taghide_new", "on")
+                append("tagcolor_new", colorHex.orEmpty())
+                append("tagweight_new", weight.coerceIn(-99, 99).toString())
+            }
+        }.fetchUsingAsText { this }
+        return MyTagsParser.parse(html)
+    }
+
+    /**
+     * 通过原站 `api.php` 的 `setusertag` 方法更新已有用户标签的关注/屏蔽/高亮色/权重。
+     */
+    suspend fun updateMyTag(
+        apiUid: Long,
+        apiKey: String,
+        tagId: Long,
+        watched: Boolean,
+        hidden: Boolean,
+        colorHex: String?,
+        weight: Int,
+    ) {
+        if (apiUid <= 0 || apiKey.isBlank()) {
+            throw EhException("Missing My Tags API credentials")
+        }
+        val response = ehRequest(EhUrl.apiUrl, EhUrl.myTagsUrl, EhUrl.origin) {
+            jsonBody {
+                put("method", "setusertag")
+                put("apiuid", apiUid)
+                put("apikey", apiKey)
+                put("tagid", tagId)
+                put("tagwatch", if (watched) 1 else 0)
+                put("taghide", if (hidden) 1 else 0)
+                put("tagcolor", colorHex.orEmpty())
+                put("tagweight", weight.coerceIn(-99, 99))
+            }
+        }.fetchUsingAsText { this }
+        if (response.contains("\"error\"")) {
+            throw EhException(response)
+        }
+    }
+
+    /**
+     * 从指定 Tagset 删除一条已有云端标签规则并返回最新解析结果。
+     */
+    suspend fun deleteMyTag(tagsetId: Int, tagId: Long): MyTagsPage {
+        val url = ehUrl(EhUrl.MY_TAGS_PATH) {
+            if (tagsetId > 0) addQueryParameter("tagset", tagsetId.toString())
+        }.buildString()
+        val html = ehRequest(url, url, EhUrl.origin) {
+            formBody {
+                append("usertag_action", "mass")
+                append("usertag_target", "delete")
+                append("modify_usertags[]", tagId.toString())
+            }
+        }.fetchUsingAsText { this }
+        return MyTagsParser.parse(html)
     }
 
     suspend fun getGalleryPage(url: String, gid: Long, token: String): GalleryPageParser.Result {

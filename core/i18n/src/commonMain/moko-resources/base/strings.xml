@@ -817,5 +817,21 @@
     <string name="uconfig_tag_sort">Tag Sort Order</string>
     <string name="uconfig_favorites_sort">Favorites Default Sort</string>
     <string name="uconfig_web_fallback_hint">Unlisted site options are preserved automatically. Tap the globe icon at top-right anytime to use the full web view.</string>
+    <string name="mytags_updated">My Tags synced to cloud</string>
+    <string name="mytags_deleted">Tag removed from My Tags</string>
+    <string name="mytags_action_failed">My Tags sync failed</string>
+    <string name="mytags_add_tag">Add tag rule</string>
+    <string name="mytags_tag_name">Tag (e.g. female:catgirl)</string>
+    <string name="mytags_search_hint">Filter tags…</string>
+    <string name="mytags_filter_all">All (%1$d)</string>
+    <string name="mytags_filter_watched">Watched (%1$d)</string>
+    <string name="mytags_filter_hidden">Hidden (%1$d)</string>
+    <string name="mytags_empty">No tag rules yet. Tap + to add one.</string>
+    <string name="mytags_watched">Watched (highlight &amp; subscribe)</string>
+    <string name="mytags_hidden">Hidden (exclude from lists)</string>
+    <string name="mytags_weight">Weight: %1$d</string>
+    <string name="mytags_highlight_color">Highlight color</string>
+    <string name="mytags_quick_watch">Watch tag in My Tags</string>
+    <string name="mytags_quick_hide">Hide tag in My Tags</string>
     <!-- Tachiyomi Reader End-->
 </resources>
