@@ -30,8 +30,6 @@ import androidx.compose.material.icons.filled.Adb
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Style
@@ -48,7 +46,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -63,11 +63,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewModelScope
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.cachedIn
+import androidx.paging.compose.collectAsLazyPagingItems
 import coil3.compose.AsyncImage
-import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.i18n.R
+import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.ui.icons.EhIcons
 import com.ehviewer.core.ui.icons.filled.SadPanda
+import com.ehviewer.core.ui.util.rememberInVM
 import com.ehviewer.core.util.withIOContext
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
@@ -77,7 +86,6 @@ import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.ui.NavGraphs
 import com.hippo.ehviewer.ui.Screen
-import com.hippo.ehviewer.ui.destinations.FavouritesScreenDestination
 import com.hippo.ehviewer.ui.destinations.HistoryScreenDestination
 import com.hippo.ehviewer.ui.destinations.HomePageScreenDestination
 import com.hippo.ehviewer.ui.main.AvatarIcon
@@ -94,12 +102,13 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import moe.tarsin.navigate
 
 private data class ContinueReadingItem(
-    val downloadInfo: DownloadInfo,
+    val galleryInfo: BaseGalleryInfo,
     val pageIndex: Int,
+    val totalPages: Int,
 )
 
 /**
- * 实验性新版「我的」页面：账号/站点切换 + 收藏/历史双入口 + 继续阅读 + 常用显示直通开关 + 随时切回经典界面。
+ * 实验性新版「我的」页面：账号/站点切换 + 按历史记录实时同步的继续阅读书架 + 常用显示直通开关 + 内嵌可展开设置 + 随时切回经典界面。
  */
 @Destination<RootGraph>
 @Composable
@@ -117,16 +126,45 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
     var nonHMode by Settings.nonHMode.asMutableState()
     var experimentalNewUi by Settings.experimentalNewUi.asMutableState()
 
-    val recentReading by produceState<List<ContinueReadingItem>>(emptyList()) {
+    val historyPagingItems = rememberInVM {
+        Pager(
+            config = PagingConfig(
+                pageSize = 12,
+                initialLoadSize = 12,
+                enablePlaceholders = false,
+            ),
+        ) {
+            EhDB.historyLazyList
+        }.flow.cachedIn(viewModelScope)
+    }.collectAsLazyPagingItems()
+
+    // 页面回到前台时刷新进度，确保阅读器翻页返回后书架进度条立即同步
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val historySnapshot = historyPagingItems.itemSnapshotList.items
+    val recentReading by produceState<List<ContinueReadingItem>>(emptyList(), historySnapshot, resumeTick) {
         value = withIOContext {
-            DownloadManager.downloadInfoList
-                .filter { it.state == DownloadInfo.STATE_FINISH }
-                .take(40)
-                .mapNotNull { info ->
-                    val page = EhDB.getReadProgress(info.gid)
-                    if (page > 0) ContinueReadingItem(info, page) else null
-                }
-                .take(8)
+            historySnapshot.take(10).map { info ->
+                val page = EhDB.getReadProgress(info.gid).coerceAtLeast(0)
+                val totalPages = info.pages.takeIf { it > 0 }
+                    ?: DownloadManager.getDownloadInfo(info.gid)?.pages
+                    ?: 1
+                ContinueReadingItem(
+                    galleryInfo = info,
+                    pageIndex = page,
+                    totalPages = totalPages.coerceAtLeast(1),
+                )
+            }
         }
     }
 
@@ -174,121 +212,51 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
                     )
                 }
                 if (hasSignedIn) {
-                    SingleChoiceSegmentedButtonRow {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.width(104.dp)) {
                         SegmentedButton(
                             selected = gallerySite == 0,
                             onClick = { gallerySite = 0 },
                             shape = SegmentedButtonDefaults.itemShape(0, 2),
+                            modifier = Modifier.weight(1f),
                             icon = {},
-                            label = { Text(text = "E", maxLines = 1) },
+                            label = { Text(text = "E", maxLines = 1, softWrap = false) },
                         )
                         SegmentedButton(
                             selected = gallerySite == 1,
                             onClick = { gallerySite = 1 },
                             shape = SegmentedButtonDefaults.itemShape(1, 2),
+                            modifier = Modifier.weight(1f),
                             icon = {},
-                            label = { Text(text = "EX", maxLines = 1) },
+                            label = { Text(text = "EX", maxLines = 1, softWrap = false) },
                         )
                     }
                 }
             }
         }
 
-        // 「我的收藏」与「阅读历史」双入口快捷卡
+        // 继续阅读横向书架（严格按历史记录时间倒序实时同步，保留唯一的历史记录入口）
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable { navigate(FavouritesScreenDestination) },
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Favorite,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = stringResource(R.string.me_quick_favorites),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = stringResource(R.string.favourite),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable { navigate(HistoryScreenDestination) },
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.History,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = stringResource(R.string.me_quick_history),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = stringResource(R.string.history),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+            Text(
+                text = stringResource(R.string.me_continue_reading),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { navigate(HistoryScreenDestination) }) {
+                Text(text = stringResource(R.string.history))
             }
         }
-
-        // 继续阅读横向条（仅存在已读进度的下载画廊时展示）
         if (recentReading.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.me_continue_reading),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { navigate(HistoryScreenDestination) }) {
-                    Text(text = stringResource(R.string.history))
-                }
-            }
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(end = 4.dp),
             ) {
-                items(recentReading, key = { it.downloadInfo.gid }) { item ->
-                    val info = item.downloadInfo.galleryInfo
-                    val pages = info.pages.coerceAtLeast(1)
+                items(recentReading, key = { it.galleryInfo.gid }) { item ->
+                    val info = item.galleryInfo
                     Column(
                         modifier = Modifier
                             .width(92.dp)
@@ -307,10 +275,12 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            LinearProgressIndicator(
-                                progress = { ((item.pageIndex + 1).toFloat() / pages).coerceIn(0f, 1f) },
-                                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
-                            )
+                            if (item.pageIndex > 0) {
+                                LinearProgressIndicator(
+                                    progress = { ((item.pageIndex + 1).toFloat() / item.totalPages).coerceIn(0f, 1f) },
+                                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -345,20 +315,34 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    SingleChoiceSegmentedButtonRow {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.width(164.dp)) {
                         SegmentedButton(
                             selected = listMode == 0,
                             onClick = { listMode = 0 },
                             shape = SegmentedButtonDefaults.itemShape(0, 2),
+                            modifier = Modifier.weight(1f),
                             icon = {},
-                            label = { Text(text = stringResource(R.string.settings_eh_list_mode_detail)) },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.settings_eh_list_mode_detail),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
                         )
                         SegmentedButton(
                             selected = listMode != 0,
                             onClick = { listMode = 1 },
                             shape = SegmentedButtonDefaults.itemShape(1, 2),
+                            modifier = Modifier.weight(1f),
                             icon = {},
-                            label = { Text(text = stringResource(R.string.settings_eh_list_mode_thumb)) },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.settings_eh_list_mode_thumb),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
                         )
                     }
                 }
@@ -371,14 +355,15 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    SingleChoiceSegmentedButtonRow {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.width(164.dp)) {
                         listOf(2, 3, 4).forEachIndexed { idx, col ->
                             SegmentedButton(
                                 selected = thumbColumns == col,
                                 onClick = { thumbColumns = col },
                                 shape = SegmentedButtonDefaults.itemShape(idx, 3),
+                                modifier = Modifier.weight(1f),
                                 icon = {},
-                                label = { Text(text = col.toString()) },
+                                label = { Text(text = col.toString(), maxLines = 1, softWrap = false) },
                             )
                         }
                     }
