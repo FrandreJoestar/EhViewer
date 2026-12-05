@@ -57,6 +57,8 @@ import com.hippo.ehviewer.client.parser.RateGalleryResult
 import com.hippo.ehviewer.client.parser.SignInParser
 import com.hippo.ehviewer.client.parser.TorrentParser
 import com.hippo.ehviewer.client.parser.TorrentResult
+import com.hippo.ehviewer.client.parser.UConfigFormParser
+import com.hippo.ehviewer.client.parser.UConfigSnapshot
 import com.hippo.ehviewer.client.parser.UserConfigParser
 import com.hippo.ehviewer.client.parser.VoteCommentResult
 import com.hippo.ehviewer.client.parser.VoteTagParser
@@ -252,6 +254,46 @@ object EhEngine {
                 throw throwable
             }
         }
+    }
+
+    /**
+     * 拉取并解析 `uconfig.php` 完整表单快照，供原生网站设置页读取与安全回传使用。
+     */
+    suspend fun getUConfigForm(gallerySite: Int = Settings.gallerySite.value): UConfigSnapshot {
+        val url = EhUrl.getUConfigUrl(gallerySite)
+        val html = runSuspendCatching {
+            ehRequest(url).fetchUsingAsText { this }
+        }.getOrElse { throwable ->
+            if (url == EhUrl.URL_UCONFIG_EX) {
+                logcat(throwable)
+                ehRequest(url).fetchUsingAsText { this }
+            } else {
+                throw throwable
+            }
+        }
+        return UConfigFormParser.parse(html) ?: throw EhException("Failed to parse uconfig form")
+    }
+
+    /**
+     * 全量提交 `uconfig.php` 表单参数并刷新本地 Cookie 与云端收藏夹名称缓存。
+     */
+    suspend fun saveUConfigForm(
+        params: List<Pair<String, String>>,
+        gallerySite: Int = Settings.gallerySite.value,
+    ): UConfigSnapshot {
+        val url = EhUrl.getUConfigUrl(gallerySite)
+        val origin = if (gallerySite == EhUrl.SITE_EX) EhUrl.ORIGIN_EX else EhUrl.ORIGIN_E
+        val html = ehRequest(url, url, origin) {
+            formBody {
+                params.forEach { (key, value) -> append(key, value) }
+            }
+        }.fetchUsingAsText { this }
+        EhCookieStore.flush()
+        val snapshot = UConfigFormParser.parse(html) ?: getUConfigForm(gallerySite)
+        if (snapshot.favoriteCategories.size == 10) {
+            Settings.favCat = snapshot.favoriteCategories.toTypedArray()
+        }
+        return snapshot
     }
 
     suspend fun getGalleryPage(url: String, gid: Long, token: String): GalleryPageParser.Result {

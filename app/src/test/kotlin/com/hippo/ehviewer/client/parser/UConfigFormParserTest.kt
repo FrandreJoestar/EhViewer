@@ -1,0 +1,108 @@
+package com.hippo.ehviewer.client.parser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UConfigFormParserTest {
+    private val sampleHtml = """
+        <html>
+        <body>
+          <form action="uconfig.php" method="post">
+            <select name="profile_set">
+              <option value="1" selected="selected">Default Profile</option>
+              <option value="2">Mobile Wi-Fi</option>
+            </select>
+          </form>
+          <form action="uconfig.php" method="post">
+            <input type="hidden" name="unknown_token" value="keep_me_42" />
+            <input type="radio" name="xr" id="xr_0" value="0" checked="checked" /><label for="xr_0">Auto</label>
+            <input type="radio" name="xr" id="xr_1" value="1" /><label for="xr_1">800x</label>
+            <input type="radio" name="xr" id="xr_3" value="3" /><label for="xr_3">1280x</label>
+            <input type="radio" name="xr" id="xr_4" value="4" disabled="disabled" /><label for="xr_4">1920x</label>
+
+            <input type="radio" name="uh" id="uh_0" value="0" checked /><label for="uh_0">Any client</label>
+            <input type="radio" name="uh" id="uh_1" value="1" /><label for="uh_1">Default port only</label>
+
+            <select name="co">
+              <option value="" selected>Auto-Detect</option>
+              <option value="JP">Asia</option>
+              <option value="US">North America</option>
+            </select>
+
+            <input type="checkbox" name="xl_1024" id="xl_1024" value="on" checked="checked" />
+            <input type="checkbox" name="xl_1034" id="xl_1034" value="on" />
+            <input type="checkbox" name="ct_misc" value="1" checked />
+
+            <textarea name="xu">spammer1&#10;spammer2</textarea>
+            <input type="text" name="favorite_0" value="Favorites 0" />
+            <input type="text" name="favorite_1" value="Favorites 1" />
+            <input type="text" name="rx" value="1280" />
+
+            <input type="radio" name="cs" id="cs_0" value="0" checked /><label for="cs_0">Oldest</label>
+            <input type="radio" name="cs" id="cs_1" value="1" /><label for="cs_1">Recent</label>
+
+            <input type="submit" name="apply" value="Apply" />
+          </form>
+        </body>
+        </html>
+    """.trimIndent()
+
+    @Test
+    fun parseExtractsMainFormAndPreservesDisabledAndProfile() {
+        val snapshot = UConfigFormParser.parse(sampleHtml)
+        assertNotNull(snapshot)
+        snapshot!!
+
+        assertEquals("Default Profile", snapshot.profileName)
+        assertEquals("0", snapshot.currentValue("xr"))
+        assertEquals("", snapshot.currentValue("co"))
+        assertEquals("spammer1\nspammer2", snapshot.textAreas["xu"])
+        assertEquals(4, snapshot.radioGroups["xr"]?.size)
+        assertTrue(snapshot.radioGroups["xr"]?.last()?.disabled == true)
+        assertEquals(listOf("Favorites 0", "Favorites 1"), snapshot.favoriteCategories)
+        assertEquals("Japanese · Translated", snapshot.checkboxFields["xl_1024"]?.label)
+        assertEquals("Chinese · Translated", snapshot.checkboxFields["xl_1034"]?.label)
+    }
+
+    @Test
+    fun buildPostParamsOverridesEditedFieldsWhilePreservingUnknownFields() {
+        val snapshot = UConfigFormParser.parse(sampleHtml)!!
+        val postParams = UConfigFormParser.buildPostParams(
+            snapshot = snapshot,
+            overrides = UConfigOverrides(
+                singleValues = mapOf(
+                    "xr" to "3",
+                    "uh" to "1",
+                    "co" to "JP",
+                    "xu" to "spammer1\nnew_bad_user",
+                    "cs" to "1",
+                ),
+                checkboxValues = mapOf(
+                    "xl_1024" to false,
+                    "xl_1034" to true,
+                ),
+            ),
+        )
+
+        val map = postParams.toMap()
+        // 修改过的字段生效
+        assertEquals("3", map["xr"])
+        assertEquals("1", map["uh"])
+        assertEquals("JP", map["co"])
+        assertEquals("spammer1\nnew_bad_user", map["xu"])
+        assertEquals("1", map["cs"])
+        assertFalse("xl_1024" in map)
+        assertEquals("on", map["xl_1034"])
+        assertEquals("Apply", map["apply"])
+
+        // 未建模/未修改字段必须原样保留，不能被服务端清零
+        assertEquals("keep_me_42", map["unknown_token"])
+        assertEquals("1", map["ct_misc"])
+        assertEquals("1280", map["rx"])
+        assertEquals("Favorites 0", map["favorite_0"])
+        assertFalse("profile_set" in map)
+    }
+}

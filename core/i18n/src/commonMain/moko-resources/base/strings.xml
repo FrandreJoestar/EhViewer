@@ -798,5 +798,24 @@
     <string name="fab_pause">Pause</string>
     <string name="parent_gallery_chip">Parent gallery</string>
     <string name="me_reset_limits_confirm">Spend %1$d GP to reset image limits?</string>
+    <string name="uconfig_saved">Site settings saved and synced</string>
+    <string name="uconfig_save_failed">Failed to save site settings</string>
+    <string name="uconfig_switch_web">Open web view</string>
+    <string name="uconfig_switch_native">Back to native settings</string>
+    <string name="uconfig_section_image">Image Quality &amp; Originals</string>
+    <string name="uconfig_image_size">Image Resolution</string>
+    <string name="uconfig_original_images">Original Images</string>
+    <string name="uconfig_section_hath">H@H Network &amp; Loading</string>
+    <string name="uconfig_hath_region">H@H Server Region</string>
+    <string name="uconfig_hath_load_mode">Image Load Settings (443 Port / H@H)</string>
+    <string name="uconfig_section_filters">Cloud Filters</string>
+    <string name="uconfig_excluded_uploaders">Excluded Uploaders</string>
+    <string name="uconfig_excluded_uploaders_hint">One uploader per line (up to 100)</string>
+    <string name="uconfig_excluded_languages">Excluded Languages (%1$d selected)</string>
+    <string name="uconfig_section_sorting">Sorting Preferences</string>
+    <string name="uconfig_comment_sort">Comment Sort Order</string>
+    <string name="uconfig_tag_sort">Tag Sort Order</string>
+    <string name="uconfig_favorites_sort">Favorites Default Sort</string>
+    <string name="uconfig_web_fallback_hint">Unlisted site options are preserved automatically. Tap the globe icon at top-right anytime to use the full web view.</string>
     <!-- Tachiyomi Reader End-->
 </resources>

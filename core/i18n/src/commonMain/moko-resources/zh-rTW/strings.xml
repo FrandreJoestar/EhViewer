@@ -758,6 +758,25 @@
     <string name="fab_pause">暫停下載</string>
     <string name="parent_gallery_chip">舊版本</string>
     <string name="me_reset_limits_confirm">確定花費 %1$d GP 重置圖片配額嗎？</string>
+    <string name="uconfig_saved">網站設定已儲存並同步至帳號</string>
+    <string name="uconfig_save_failed">儲存網站設定失敗</string>
+    <string name="uconfig_switch_web">切換網頁版</string>
+    <string name="uconfig_switch_native">切回原生版</string>
+    <string name="uconfig_section_image">圖片畫質與原圖</string>
+    <string name="uconfig_image_size">圖片解析度檔位</string>
+    <string name="uconfig_original_images">原圖偏好</string>
+    <string name="uconfig_section_hath">H@H 圖床節點與防裂圖</string>
+    <string name="uconfig_hath_region">H@H 節點區域</string>
+    <string name="uconfig_hath_load_mode">圖片載入策略（443 連接埠 / H@H）</string>
+    <string name="uconfig_section_filters">雲端屏蔽過濾</string>
+    <string name="uconfig_excluded_uploaders">雲端屏蔽上傳者</string>
+    <string name="uconfig_excluded_uploaders_hint">每行輸入一個上傳者使用者名稱（最多 100 筆）</string>
+    <string name="uconfig_excluded_languages">雲端排除語言（已勾選 %1$d 項）</string>
+    <string name="uconfig_section_sorting">排序與瀏覽偏好</string>
+    <string name="uconfig_comment_sort">評論排序方式</string>
+    <string name="uconfig_tag_sort">標籤排序方式</string>
+    <string name="uconfig_favorites_sort">雲端收藏預設排序</string>
+    <string name="uconfig_web_fallback_hint">未在此顯示的其餘原站選項會自動原樣保留，不會被重置；如需調整更多細項，可點右上角圖示隨時切到網頁版。</string>
     <!-- Tachiyomi Reader End-->
 </resources>
 
