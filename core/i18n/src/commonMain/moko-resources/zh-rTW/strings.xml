@@ -742,6 +742,10 @@
     <string name="seek_preset_6m">6個月前</string>
     <string name="seek_preset_1y">1年前</string>
     <string name="seek_preset_2y">2年前</string>
+    <string name="fav_sort_order">收藏排序方式</string>
+    <string name="fav_sort_by_favorited_time">按收藏時間排序</string>
+    <string name="fav_sort_by_gallery_update">按畫廊更新時間排序</string>
+    <string name="fav_search_note_only">僅搜尋收藏備註 (favnote:)</string>
     <!-- Tachiyomi Reader End-->
 </resources>
 

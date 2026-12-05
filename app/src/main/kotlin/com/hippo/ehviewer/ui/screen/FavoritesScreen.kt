@@ -5,8 +5,10 @@ import android.view.ViewConfiguration
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -17,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.LastPage
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Download
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.FolderSpecial
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -72,6 +77,7 @@ import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.data.FavListUrlBuilder
+import com.hippo.ehviewer.client.data.buildFavSearchKeyword
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.Screen
@@ -103,6 +109,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
     // Meta State
     var urlBuilder by viewModel.urlBuilder
     var searchBarExpanded by rememberSaveable { mutableStateOf(false) }
+    var searchNoteOnly by rememberSaveable { mutableStateOf(false) }
     var searchBarOffsetY by remember { mutableIntStateOf(0) }
     var fabExpanded by remember { mutableStateOf(false) }
     var fabHidden by remember { mutableStateOf(false) }
@@ -125,7 +132,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
     val searchBarHint = stringResource(R.string.search_bar_hint, favCatName)
     val data = viewModel.data.collectAsLazyPagingItems()
 
-    fun refresh(newUrlBuilder: FavListUrlBuilder = urlBuilder.copy(jumpTo = null, prev = null, next = null)) {
+    fun refresh(newUrlBuilder: FavListUrlBuilder = urlBuilder.copy(jumpTo = null, prev = null, next = null, sortOrder = null)) {
         urlBuilder = newUrlBuilder
         data.refresh()
     }
@@ -178,8 +185,15 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
     val selectMode = checkedInfoMap.isNotEmpty()
     DrawerHandle(!selectMode && !searchBarExpanded)
 
+    val favSortByFavTime = stringResource(R.string.fav_sort_by_favorited_time)
+    val favSortByUpdateTime = stringResource(R.string.fav_sort_by_gallery_update)
+    val favSortLabel = stringResource(R.string.fav_sort_order)
+
     SearchBarScreen(
-        onApplySearch = { refresh(FavListUrlBuilder(urlBuilder.favCat, it)) },
+        onApplySearch = { query ->
+            val finalKeyword = if (urlBuilder.isLocal) query else buildFavSearchKeyword(query, searchNoteOnly)
+            refresh(FavListUrlBuilder(urlBuilder.favCat, finalKeyword))
+        },
         expanded = searchBarExpanded,
         onExpandedChange = {
             searchBarExpanded = it
@@ -191,11 +205,57 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
         localSearch = urlBuilder.isLocal,
         searchBarOffsetY = { searchBarOffsetY },
         trailingIcon = {
+            if (!urlBuilder.isLocal) {
+                IconButton(
+                    onClick = {
+                        launch {
+                            val currentSort = Settings.favSortOrder
+                            val items = listOf(
+                                if (currentSort == FavListUrlBuilder.FAV_SORT_FAVORITED_TIME) "$favSortByFavTime ✓" else favSortByFavTime,
+                                if (currentSort == FavListUrlBuilder.FAV_SORT_GALLERY_UPDATE) "$favSortByUpdateTime ✓" else favSortByUpdateTime,
+                            )
+                            val selected = awaitSelectItem(items, title = R.string.fav_sort_order)
+                            val sortValue = if (selected == 0) {
+                                FavListUrlBuilder.FAV_SORT_FAVORITED_TIME
+                            } else {
+                                FavListUrlBuilder.FAV_SORT_GALLERY_UPDATE
+                            }
+                            Settings.favSortOrder = sortValue
+                            refresh(urlBuilder.copy(jumpTo = null, prev = null, next = null, sortOrder = sortValue))
+                        }
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(imageVector = Icons.AutoMirrored.Default.Sort, contentDescription = favSortLabel)
+                }
+            }
             val sheetState = LocalSideSheetState.current
             IconButton(onClick = { launch { sheetState.open() } }, shapes = IconButtonDefaults.shapes()) {
                 Icon(imageVector = Icons.Outlined.FolderSpecial, contentDescription = null)
             }
             AvatarIcon()
+        },
+        filter = if (!urlBuilder.isLocal) {
+            {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    FilterChip(
+                        selected = searchNoteOnly,
+                        onClick = { searchNoteOnly = !searchNoteOnly },
+                        label = { Text(text = stringResource(R.string.fav_search_note_only)) },
+                        leadingIcon = if (searchNoteOnly) {
+                            { Icon(imageVector = Icons.Default.Check, contentDescription = null) }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        } else {
+            null
         },
     ) { contentPadding ->
         val listMode by Settings.listMode.collectAsState()

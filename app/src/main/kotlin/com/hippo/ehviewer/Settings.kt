@@ -152,6 +152,7 @@ object Settings : DataStorePreferences(null) {
     var hasDefaultDownloadLabel by boolPref("has_default_download_label", false)
     var removeImageFiles by boolPref("include_pic", true)
     var recentFavCat by intPref("recent_fav_cat", FavListUrlBuilder.FAV_CAT_LOCAL)
+    var favSortOrder by stringPref("fav_sort_order", "")
     var clipboardTextHashCode by intPref("clipboard_text_hash_code", 0)
     var requestNewsTime by intPref("request_news_time", 0).observed { updateWhenRequestNewsChanges() }
     var lastDawnDays by intPref("last_dawn_days", 0)

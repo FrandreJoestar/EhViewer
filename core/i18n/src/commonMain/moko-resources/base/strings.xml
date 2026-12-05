@@ -782,5 +782,9 @@
     <string name="seek_preset_6m">6m ago</string>
     <string name="seek_preset_1y">1y ago</string>
     <string name="seek_preset_2y">2y ago</string>
+    <string name="fav_sort_order">Favorites sort order</string>
+    <string name="fav_sort_by_favorited_time">By favorited time</string>
+    <string name="fav_sort_by_gallery_update">By gallery update time</string>
+    <string name="fav_search_note_only">Search notes only (favnote:)</string>
     <!-- Tachiyomi Reader End-->
 </resources>
