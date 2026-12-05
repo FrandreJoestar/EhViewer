@@ -488,6 +488,7 @@ suspend fun awaitSelectDate(
     initialDisplayMode: DisplayMode = DisplayMode.Picker,
     selectableDates: SelectableDates = DatePickerDefaults.AllDates,
     showModeToggle: Boolean = true,
+    quickPresetContent: (@Composable (onSelectMillis: (Long) -> Unit) -> Unit)? = null,
 ): Long = dialog { cont ->
     val state = rememberDatePickerState(
         initialSelectedDateMillis,
@@ -499,7 +500,7 @@ suspend fun awaitSelectDate(
     DatePickerDialog(
         onDismissRequest = { cont.cancel() },
         confirmButton = {
-            TextButton(onClick = { state.selectedDateMillis?.let { cont.resume(it) } ?: cont.cancel() }, shapes = ButtonDefaults.shapes()) {
+            TextButton(onClick = { state.selectedDateMillis?.let { if (cont.isActive) cont.resume(it) } ?: cont.cancel() }, shapes = ButtonDefaults.shapes()) {
                 Text(text = stringResource(id = android.R.string.ok))
             }
         },
@@ -509,16 +510,23 @@ suspend fun awaitSelectDate(
             }
         },
     ) {
-        DatePicker(
-            state = state,
-            title = {
-                Text(
-                    text = stringResource(id = title),
-                    modifier = Modifier.padding(DatePickerTitlePadding),
-                )
-            },
-            showModeToggle = showModeToggle,
-        )
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            quickPresetContent?.invoke { millis ->
+                if (cont.isActive) {
+                    cont.resume(millis)
+                }
+            }
+            DatePicker(
+                state = state,
+                title = {
+                    Text(
+                        text = stringResource(id = title),
+                        modifier = Modifier.padding(DatePickerTitlePadding),
+                    )
+                },
+                showModeToggle = showModeToggle,
+            )
+        }
     }
 }
 

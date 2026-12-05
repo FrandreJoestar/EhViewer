@@ -774,5 +774,13 @@
     <string name="search_filter_clear_all">Clear</string>
     <string name="settings_read_origin_image">View original image online</string>
     <string name="settings_read_origin_image_summary">Load original images when reading online (independent of downloads; may consume quota or GP)</string>
+    <string name="seek_preset_1d">1d ago</string>
+    <string name="seek_preset_3d">3d ago</string>
+    <string name="seek_preset_1w">1w ago</string>
+    <string name="seek_preset_2w">2w ago</string>
+    <string name="seek_preset_1m">1m ago</string>
+    <string name="seek_preset_6m">6m ago</string>
+    <string name="seek_preset_1y">1y ago</string>
+    <string name="seek_preset_2y">2y ago</string>
     <!-- Tachiyomi Reader End-->
 </resources>

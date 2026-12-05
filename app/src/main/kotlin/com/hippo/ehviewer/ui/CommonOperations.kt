@@ -17,10 +17,15 @@ package com.hippo.ehviewer.ui
 
 import android.Manifest
 import android.content.Context
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -29,6 +34,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.HeartBroken
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
@@ -426,10 +432,46 @@ suspend fun showMoveDownloadLabelList(list: Collection<DownloadInfo>): String? {
     return label
 }
 
+/**
+ * 原站列表与收藏日期跳转（Jump / Seek）最早允许回溯的建站日期。
+ */
+internal val EH_MIN_SEEK_DATE = LocalDate(2007, 3, 21)
+
+/**
+ * 与 E-Hentai / ExHentai 原站对齐的 8 档时光机快捷回溯预设。
+ */
+internal enum class TimeTravelPreset(
+    val amount: Int,
+    val unit: DateTimeUnit.DateBased,
+    val labelRes: Int,
+) {
+    ONE_DAY(1, DateTimeUnit.DAY, R.string.seek_preset_1d),
+    THREE_DAYS(3, DateTimeUnit.DAY, R.string.seek_preset_3d),
+    ONE_WEEK(1, DateTimeUnit.WEEK, R.string.seek_preset_1w),
+    TWO_WEEKS(2, DateTimeUnit.WEEK, R.string.seek_preset_2w),
+    ONE_MONTH(1, DateTimeUnit.MONTH, R.string.seek_preset_1m),
+    SIX_MONTHS(6, DateTimeUnit.MONTH, R.string.seek_preset_6m),
+    ONE_YEAR(1, DateTimeUnit.YEAR, R.string.seek_preset_1y),
+    TWO_YEARS(2, DateTimeUnit.YEAR, R.string.seek_preset_2y),
+}
+
+/**
+ * 计算时光机快捷回溯目标日期，并夹紧到不早于原站最早建站日期。
+ */
+internal fun computeSeekDate(
+    today: LocalDate,
+    preset: TimeTravelPreset,
+    minDate: LocalDate = EH_MIN_SEEK_DATE,
+): LocalDate {
+    val target = today.minus(preset.amount, preset.unit)
+    return if (target < minDate) minDate else target
+}
+
 context(_: DialogState)
 suspend fun awaitSelectDate(): String {
-    val initial = LocalDate(2007, 3, 21)
-    val yesterday = Clock.System.todayIn(TimeZone.UTC).minus(1, DateTimeUnit.DAY)
+    val initial = EH_MIN_SEEK_DATE
+    val today = Clock.System.todayIn(TimeZone.UTC)
+    val yesterday = today.minus(1, DateTimeUnit.DAY)
     val initialMillis = initial.toEpochMillis()
     val yesterdayMillis = yesterday.toEpochMillis()
     val dateRange = initialMillis..yesterdayMillis
@@ -438,6 +480,25 @@ suspend fun awaitSelectDate(): String {
         yearRange = initial.year..yesterday.year,
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis in dateRange
+        },
+        quickPresetContent = { onSelectMillis ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TimeTravelPreset.entries.forEach { preset ->
+                    AssistChip(
+                        onClick = {
+                            val targetDate = computeSeekDate(today, preset, initial)
+                            onSelectMillis(targetDate.toEpochMillis())
+                        },
+                        label = { Text(text = stringResource(id = preset.labelRes)) },
+                    )
+                }
+            }
         },
     )
     return dateMillis.toLocalDateTime().date.toString()

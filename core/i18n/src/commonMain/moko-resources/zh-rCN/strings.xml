@@ -756,5 +756,13 @@
     <string name="search_filter_clear_all">清空</string>
     <string name="settings_read_origin_image">在线观看原图</string>
     <string name="settings_read_origin_image_summary">仅控制在线阅读是否加载原图，与后台下载互不影响（可能消耗更多配额或 GP）</string>
+    <string name="seek_preset_1d">1天前</string>
+    <string name="seek_preset_3d">3天前</string>
+    <string name="seek_preset_1w">1周前</string>
+    <string name="seek_preset_2w">2周前</string>
+    <string name="seek_preset_1m">1个月前</string>
+    <string name="seek_preset_6m">6个月前</string>
+    <string name="seek_preset_1y">1年前</string>
+    <string name="seek_preset_2y">2年前</string>
     <!-- Tachiyomi Reader End-->
 </resources>
