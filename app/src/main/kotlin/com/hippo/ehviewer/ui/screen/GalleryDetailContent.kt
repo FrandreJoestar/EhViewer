@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,8 +31,12 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Update
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -645,25 +650,43 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
     val parentGallery = remember(galleryDetail.parent) {
         GalleryDetailUrlParser.parse(galleryDetail.parent, strict = false)
     }
-    if (parentGallery != null) {
-        Box(contentAlignment = Alignment.Center) {
-            CrystalCard(
-                onClick = { navigate(parentGallery.gid asDstWith parentGallery.token) },
-                modifier = Modifier.fillMaxWidth().height(32.dp),
-            ) {
+    if (galleryDetail.newerVersions.isNotEmpty() || parentGallery != null) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (galleryDetail.newerVersions.isNotEmpty()) {
+                AssistChip(
+                    onClick = { launchIO { showNewerVersionDialog() } },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Update,
+                            contentDescription = null,
+                            modifier = Modifier.size(AssistChipDefaults.IconSize),
+                        )
+                    },
+                    label = { Text(text = stringResource(id = R.string.newer_version_available)) },
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        leadingIconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                )
             }
-            Text(text = stringResource(id = R.string.parent_gallery_available))
-        }
-        Spacer(modifier = Modifier.size(keylineMargin))
-    }
-    if (galleryDetail.newerVersions.isNotEmpty()) {
-        Box(contentAlignment = Alignment.Center) {
-            CrystalCard(
-                onClick = { launchIO { showNewerVersionDialog() } },
-                modifier = Modifier.fillMaxWidth().height(32.dp),
-            ) {
+            if (parentGallery != null) {
+                AssistChip(
+                    onClick = { navigate(parentGallery.gid asDstWith parentGallery.token) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Default.Undo,
+                            contentDescription = null,
+                            modifier = Modifier.size(AssistChipDefaults.IconSize),
+                        )
+                    },
+                    label = { Text(text = stringResource(id = R.string.parent_gallery_chip)) },
+                )
             }
-            Text(text = stringResource(id = R.string.newer_version_available))
         }
         Spacer(modifier = Modifier.size(keylineMargin))
     }

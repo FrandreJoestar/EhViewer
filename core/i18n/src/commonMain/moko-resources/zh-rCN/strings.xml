@@ -773,5 +773,11 @@
     <string name="reader_search_image_hash_unavailable">暂无法获取当前页图片哈希</string>
     <string name="image_search_covers_only">仅搜索画廊封面</string>
     <string name="image_search_exact_hint">按原图文件 SHA-1 精确匹配（原站已停用视觉相似图扫描）</string>
+    <string name="fab_random_page">随机翻页</string>
+    <string name="fab_jump_date">跳转日期</string>
+    <string name="fab_last_page">跳到末页</string>
+    <string name="fab_start">开始下载</string>
+    <string name="fab_pause">暂停下载</string>
+    <string name="parent_gallery_chip">旧版本</string>
     <!-- Tachiyomi Reader End-->
 </resources>

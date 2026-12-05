@@ -1149,6 +1149,15 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
         },
     )
 
+    val fabRandomReadLabel = stringResource(R.string.download_quick_random)
+    val fabSortLabel = stringResource(R.string.sort_by)
+    val fabFilterLabel = stringResource(R.string.download_filter)
+    val fabSelectAllLabel = stringResource(R.string.search_filter_select_all)
+    val fabStartLabel = stringResource(R.string.fab_start)
+    val fabPauseLabel = stringResource(R.string.fab_pause)
+    val fabDeleteLabel = stringResource(R.string.delete)
+    val fabMoveLabel = stringResource(R.string.download_move_dialog_title)
+
     FabLayout(
         hidden = hideFab && !selectMode,
         expanded = fabExpanded || selectMode,
@@ -1159,36 +1168,36 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
         autoCancel = !selectMode,
     ) {
         if (!selectMode) {
-            onClick(Icons.Default.Shuffle) {
+            onClick(Icons.Default.Shuffle, label = fabRandomReadLabel) {
                 if (list.isNotEmpty()) {
                     withUIContext { navToReader(list.random().galleryInfo) }
                 }
             }
-            onClick(Icons.AutoMirrored.Default.Sort) {
+            onClick(Icons.AutoMirrored.Default.Sort, label = fabSortLabel) {
                 openSortDialog()
             }
-            onClick(Icons.Default.FilterList) {
+            onClick(Icons.Default.FilterList, label = fabFilterLabel) {
                 openFilterDialog()
             }
         } else {
-            onClick(Icons.Default.DoneAll, autoClose = false) {
+            onClick(Icons.Default.DoneAll, label = fabSelectAllLabel, autoClose = false) {
                 val info = list.associateBy { it.gid }
                 checkedInfoMap.putAll(info)
             }
-            onClick(Icons.Default.PlayArrow) {
+            onClick(Icons.Default.PlayArrow, label = fabStartLabel) {
                 val gidList = checkedInfoMap.takeAndClear().mapToLongArray(DownloadInfo::gid)
                 DownloadService.startRangeDownload(gidList)
             }
-            onClick(Icons.Default.Pause) {
+            onClick(Icons.Default.Pause, label = fabPauseLabel) {
                 val gidList = checkedInfoMap.takeAndClear().mapToLongArray(DownloadInfo::gid)
                 DownloadManager.stopRangeDownload(gidList)
             }
-            onClick(Icons.Default.Delete) {
+            onClick(Icons.Default.Delete, label = fabDeleteLabel) {
                 val infoList = checkedInfoMap.takeAndClear()
                 confirmRemoveDownloadRange(infoList)
                 list.removeAll(infoList)
             }
-            onClick(Icons.AutoMirrored.Default.DriveFileMove) {
+            onClick(Icons.AutoMirrored.Default.DriveFileMove, label = fabMoveLabel) {
                 val infoList = checkedInfoMap.takeAndClear()
                 val toLabel = showMoveDownloadLabelList(infoList)
                 with(filterState) {

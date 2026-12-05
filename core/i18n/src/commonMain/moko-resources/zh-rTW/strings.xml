@@ -751,6 +751,12 @@
     <string name="reader_search_image_hash_unavailable">暫無法取得目前頁面圖片雜湊</string>
     <string name="image_search_covers_only">僅搜尋畫廊封面</string>
     <string name="image_search_exact_hint">按原圖檔案 SHA-1 精確比對（原站已停用視覺相似圖掃描）</string>
+    <string name="fab_random_page">隨機翻頁</string>
+    <string name="fab_jump_date">跳轉日期</string>
+    <string name="fab_last_page">跳到末頁</string>
+    <string name="fab_start">開始下載</string>
+    <string name="fab_pause">暫停下載</string>
+    <string name="parent_gallery_chip">舊版本</string>
     <!-- Tachiyomi Reader End-->
 </resources>
 

@@ -791,5 +791,11 @@
     <string name="reader_search_image_hash_unavailable">Unable to get image hash for this page</string>
     <string name="image_search_covers_only">Only search gallery covers</string>
     <string name="image_search_exact_hint">Matches exact original file SHA-1 hash on site (similarity scan has been retired by E-Hentai).</string>
+    <string name="fab_random_page">Random page</string>
+    <string name="fab_jump_date">Jump to date</string>
+    <string name="fab_last_page">Last page</string>
+    <string name="fab_start">Start</string>
+    <string name="fab_pause">Pause</string>
+    <string name="parent_gallery_chip">Parent gallery</string>
     <!-- Tachiyomi Reader End-->
 </resources>

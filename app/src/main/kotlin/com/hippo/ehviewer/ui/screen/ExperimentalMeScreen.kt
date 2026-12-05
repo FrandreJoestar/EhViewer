@@ -1,6 +1,9 @@
 package com.hippo.ehviewer.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -22,9 +26,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Adb
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
@@ -40,12 +49,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +66,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.i18n.R
+import com.ehviewer.core.ui.icons.EhIcons
+import com.ehviewer.core.ui.icons.filled.SadPanda
 import com.ehviewer.core.util.withIOContext
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
@@ -66,10 +80,14 @@ import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.destinations.FavouritesScreenDestination
 import com.hippo.ehviewer.ui.destinations.HistoryScreenDestination
 import com.hippo.ehviewer.ui.destinations.HomePageScreenDestination
-import com.hippo.ehviewer.ui.destinations.SettingsScreenDestination
 import com.hippo.ehviewer.ui.main.AvatarIcon
 import com.hippo.ehviewer.ui.main.requestOf
 import com.hippo.ehviewer.ui.navToReader
+import com.hippo.ehviewer.ui.settings.AboutSettingsContent
+import com.hippo.ehviewer.ui.settings.AdvancedSettingsContent
+import com.hippo.ehviewer.ui.settings.DownloadSettingsContent
+import com.hippo.ehviewer.ui.settings.EhSettingsContent
+import com.hippo.ehviewer.ui.settings.PrivacySettingsContent
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -389,72 +407,173 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
             }
         }
 
-        // 更多设置 + 一键切回经典界面
+        // 内嵌可展开设置区（自由多开，点击单项直接向下展开对应子选项）
+        var expandEh by rememberSaveable { mutableStateOf(false) }
+        var expandDownload by rememberSaveable { mutableStateOf(false) }
+        var expandPrivacy by rememberSaveable { mutableStateOf(false) }
+        var expandAdvanced by rememberSaveable { mutableStateOf(false) }
+        var expandAbout by rememberSaveable { mutableStateOf(false) }
+
+        Text(
+            text = stringResource(R.string.settings),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { navigate(SettingsScreenDestination) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                ExpandableSettingsSection(
+                    icon = EhIcons.Default.SadPanda,
+                    title = stringResource(R.string.settings_eh),
+                    expanded = expandEh,
+                    onToggle = { expandEh = !expandEh },
                 ) {
-                    Icon(imageVector = Icons.Default.Settings, contentDescription = null)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.settings),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f),
-                    )
+                    EhSettingsContent()
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            experimentalNewUi = false
+                ExpandableSettingsSection(
+                    icon = Icons.Default.Download,
+                    title = stringResource(R.string.settings_download),
+                    expanded = expandDownload,
+                    onToggle = { expandDownload = !expandDownload },
+                ) {
+                    DownloadSettingsContent()
+                }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                ExpandableSettingsSection(
+                    icon = Icons.Default.Security,
+                    title = stringResource(R.string.settings_privacy),
+                    expanded = expandPrivacy,
+                    onToggle = { expandPrivacy = !expandPrivacy },
+                ) {
+                    PrivacySettingsContent()
+                }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                ExpandableSettingsSection(
+                    icon = Icons.Default.Adb,
+                    title = stringResource(R.string.settings_advanced),
+                    expanded = expandAdvanced,
+                    onToggle = { expandAdvanced = !expandAdvanced },
+                ) {
+                    AdvancedSettingsContent()
+                }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                ExpandableSettingsSection(
+                    icon = Icons.Default.Info,
+                    title = stringResource(R.string.settings_about),
+                    expanded = expandAbout,
+                    onToggle = { expandAbout = !expandAbout },
+                ) {
+                    AboutSettingsContent()
+                }
+            }
+        }
+
+        // 一键切回经典界面
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        experimentalNewUi = false
+                        navigator.navigate(HomePageScreenDestination) {
+                            popUpTo(NavGraphs.root) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Style,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.pref_experimental_new_ui),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = stringResource(R.string.experimental_switch_back_classic),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = experimentalNewUi,
+                    onCheckedChange = { enabled ->
+                        experimentalNewUi = enabled
+                        if (!enabled) {
                             navigator.navigate(HomePageScreenDestination) {
                                 popUpTo(NavGraphs.root) { inclusive = true }
                                 launchSingleTop = true
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Style,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.pref_experimental_new_ui),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = stringResource(R.string.experimental_switch_back_classic),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = experimentalNewUi,
-                        onCheckedChange = { enabled ->
-                            experimentalNewUi = enabled
-                            if (!enabled) {
-                                navigator.navigate(HomePageScreenDestination) {
-                                    popUpTo(NavGraphs.root) { inclusive = true }
-                                    launchSingleTop = true
-                                }
-                            }
-                        },
-                    )
-                }
+                    },
+                )
+            }
+        }
+
+        // 预留底栏安全间距，保证最底部设置展开后也能完整滚出
+        Spacer(modifier = Modifier.navigationBarsPadding().height(84.dp))
+    }
+}
+
+@Composable
+private fun ExpandableSettingsSection(
+    icon: ImageVector,
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (expanded) FontWeight.SemiBold else FontWeight.Normal,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(),
+            exit = shrinkVertically(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            ) {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                content()
             }
         }
     }

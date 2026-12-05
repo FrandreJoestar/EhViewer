@@ -7,17 +7,23 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -93,9 +99,17 @@ class FabLayoutState(
 
 private val fabSyncSchedule = Schedule.linear<Throwable>(100.microseconds)
 
+private data class FabAction(
+    val icon: ImageVector,
+    val label: String?,
+    val autoClose: Boolean,
+    val onClick: suspend () -> Unit,
+)
+
 fun interface FabBuilder {
-    fun onClick(icon: ImageVector, autoClose: Boolean, that: suspend () -> Unit)
-    fun onClick(icon: ImageVector, that: suspend () -> Unit) = onClick(icon, true, that)
+    fun onClick(icon: ImageVector, label: String?, autoClose: Boolean, that: suspend () -> Unit)
+    fun onClick(icon: ImageVector, label: String? = null, that: suspend () -> Unit) = onClick(icon, label, true, that)
+    fun onClick(icon: ImageVector, autoClose: Boolean, that: suspend () -> Unit) = onClick(icon, null, autoClose, that)
 }
 
 @Composable
@@ -164,26 +178,48 @@ fun FabLayout(
         modifier = Modifier.fillMaxSize().navigationBarsPadding().snackBarPadding(),
         contentAlignment = Alignment.BottomEnd,
     ) {
-        if (!state.appearProgress.isRunning && !updatedHidden) {
+        // 仅在菜单展开动画可见时渲染子按钮与文字标签，彻底避免收起状态下透明按钮残留误触
+        if (!state.appearProgress.isRunning && !updatedHidden && animatedProgress > 0.01f) {
             Box(
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = animatedProgress },
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 with(secondaryFab) {
-                    forEachIndexed { index, (imageVector, autoClose, onClick) ->
-                        SmallFloatingActionButton(
-                            onClick = {
-                                launch(Dispatchers.Default) {
-                                    onClick()
-                                    if (autoClose) onExpandChanged(false)
-                                }
-                            },
-                            modifier = Modifier.padding(20.dp).offset {
-                                val distance = lerp(0, interval * (size - index) + padding, animatedProgress)
-                                IntOffset(0, -distance)
-                            },
+                    forEachIndexed { index, (imageVector, label, autoClose, onClick) ->
+                        val triggerAction: () -> Unit = {
+                            launch(Dispatchers.Default) {
+                                onClick()
+                                if (autoClose) onExpandChanged(false)
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .padding(end = 20.dp, bottom = 20.dp)
+                                .offset {
+                                    val distance = lerp(0, interval * (size - index) + padding, animatedProgress)
+                                    IntOffset(0, -distance)
+                                },
                         ) {
-                            Icon(imageVector = imageVector, contentDescription = null)
+                            if (!label.isNullOrBlank()) {
+                                Surface(
+                                    onClick = triggerAction,
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shadowElevation = 2.dp,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                            SmallFloatingActionButton(onClick = triggerAction) {
+                                Icon(imageVector = imageVector, contentDescription = label)
+                            }
                         }
                     }
                 }
@@ -210,8 +246,8 @@ fun FabLayout(
 }
 
 private fun buildFab(builder: FabBuilder.() -> Unit) = buildList {
-    builder { icon, autoClose, action ->
-        add(Triple(icon, autoClose, action))
+    builder { icon, label, autoClose, action ->
+        add(FabAction(icon, label, autoClose, action))
     }
 }
 

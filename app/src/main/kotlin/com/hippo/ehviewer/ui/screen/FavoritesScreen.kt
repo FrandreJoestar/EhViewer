@@ -358,6 +358,15 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
         },
     )
 
+    val fabRandomReadLabel = stringResource(R.string.download_quick_random)
+    val fabJumpDateLabel = stringResource(R.string.fab_jump_date)
+    val fabRefreshLabel = stringResource(R.string.refresh)
+    val fabLastPageLabel = stringResource(R.string.fab_last_page)
+    val fabSelectAllLabel = stringResource(R.string.search_filter_select_all)
+    val fabDownloadLabel = stringResource(R.string.download)
+    val fabDeleteLabel = stringResource(R.string.delete)
+    val fabMoveLabel = stringResource(R.string.download_move_dialog_title)
+
     FabLayout(
         hidden = hideFab && !selectMode,
         expanded = fabExpanded || selectMode,
@@ -369,34 +378,34 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
     ) {
         if (!selectMode) {
             if (urlBuilder.isLocal) {
-                onClick(Icons.Default.Shuffle) {
+                onClick(Icons.Default.Shuffle, label = fabRandomReadLabel) {
                     EhDB.randomLocalFav()?.let { info ->
                         withUIContext { navigate(info.asDst()) }
                     }
                 }
             }
-            onClick(EhIcons.Default.GoTo) {
+            onClick(EhIcons.Default.GoTo, label = fabJumpDateLabel) {
                 val date = awaitSelectDate()
                 refresh(urlBuilder.copy(jumpTo = date, prev = null, next = "2"))
             }
-            onClick(Icons.Default.Refresh) {
+            onClick(Icons.Default.Refresh, label = fabRefreshLabel) {
                 refresh()
             }
-            onClick(Icons.AutoMirrored.Default.LastPage) {
+            onClick(Icons.AutoMirrored.Default.LastPage, label = fabLastPageLabel) {
                 refresh(urlBuilder.copy(jumpTo = null, prev = "1-0", next = null))
             }
         } else {
-            onClick(Icons.Default.DoneAll, autoClose = false) {
+            onClick(Icons.Default.DoneAll, label = fabSelectAllLabel, autoClose = false) {
                 val info = data.itemSnapshotList.items.associateBy { it.gid }
                 checkedInfoMap.putAll(info)
             }
-            onClick(Icons.Default.Download) {
+            onClick(Icons.Default.Download, label = fabDownloadLabel) {
                 val info = checkedInfoMap.takeAndClear()
                 runSwallowingWithUI {
                     startDownload(false, *info.toTypedArray())
                 }
             }
-            onClick(Icons.Default.Delete) {
+            onClick(Icons.Default.Delete, label = fabDeleteLabel) {
                 val info = checkedInfoMap.takeAndClear()
                 awaitConfirmationOrCancel(title = R.string.delete_favorites_dialog_title) {
                     Text(text = stringResource(R.string.delete_favorites_dialog_message, info.size))
@@ -413,7 +422,7 @@ fun AnimatedVisibilityScope.FavouritesScreen(navigator: DestinationsNavigator, v
                 // We refresh anyway as cloud data maybe partially modified
                 data.refresh()
             }
-            onClick(Icons.AutoMirrored.Default.DriveFileMove) {
+            onClick(Icons.AutoMirrored.Default.DriveFileMove, label = fabMoveLabel) {
                 // First is local favorite, the other 10 is cloud favorite
                 val items = buildList {
                     add(localFavName)

@@ -618,6 +618,11 @@ fun AnimatedVisibilityScope.GalleryListScreen(
         },
     )
 
+    val fabRandomPageLabel = stringResource(R.string.fab_random_page)
+    val fabRefreshLabel = stringResource(R.string.refresh)
+    val fabGoToLabel = stringResource(if (isTopList) R.string.go_to else R.string.fab_jump_date)
+    val fabLastPageLabel = stringResource(R.string.fab_last_page)
+
     FabLayout(
         hidden = hideFab,
         expanded = fabExpanded,
@@ -625,17 +630,17 @@ fun AnimatedVisibilityScope.GalleryListScreen(
         autoCancel = true,
     ) {
         if (urlBuilder.mode in [MODE_NORMAL, MODE_UPLOADER, MODE_TAG]) {
-            onClick(Icons.Default.Shuffle) {
+            onClick(Icons.Default.Shuffle, label = fabRandomPageLabel) {
                 urlBuilder.setRange(Random.nextInt(100))
                 data.refresh()
             }
         }
-        onClick(Icons.Default.Refresh) {
+        onClick(Icons.Default.Refresh, label = fabRefreshLabel) {
             urlBuilder.setRange(0)
             data.refresh()
         }
         if (urlBuilder.mode != MODE_WHATS_HOT) {
-            onClick(EhIcons.Default.GoTo) {
+            onClick(EhIcons.Default.GoTo, label = fabGoToLabel) {
                 if (isTopList) {
                     val hint = string(R.string.go_to_hint, urlBuilder.page, TOPLIST_PAGES)
                     val text = awaitInputText(title = gotoTitle, hint = hint, isNumber = true) { oriText ->
@@ -649,7 +654,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
                 }
                 data.refresh()
             }
-            onClick(Icons.AutoMirrored.Default.LastPage) {
+            onClick(Icons.AutoMirrored.Default.LastPage, label = fabLastPageLabel) {
                 if (isTopList) {
                     urlBuilder.page = TOPLIST_PAGES
                 } else {

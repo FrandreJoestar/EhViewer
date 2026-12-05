@@ -1,5 +1,6 @@
 package com.hippo.ehviewer.ui.settings
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -42,6 +44,7 @@ import com.hippo.ehviewer.ui.destinations.FilterScreenDestination
 import com.hippo.ehviewer.ui.destinations.MyTagsScreenDestination
 import com.hippo.ehviewer.ui.destinations.UConfigScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
+import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.awaitSelectItem
 import com.hippo.ehviewer.ui.tools.awaitSelectTime
@@ -49,6 +52,7 @@ import com.hippo.ehviewer.util.copyTextToClipboard
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.datetime.LocalTime
 import moe.tarsin.navigate
 import moe.tarsin.snackbar
@@ -57,8 +61,6 @@ import moe.tarsin.snackbar
 @Composable
 fun AnimatedVisibilityScope.EhScreen(navigator: DestinationsNavigator) = Screen(navigator) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    fun launchSnackBar(content: String) = launch { snackbar(content) }
-    val hasSignedIn by Settings.hasSignedIn.collectAsState()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -68,13 +70,24 @@ fun AnimatedVisibilityScope.EhScreen(navigator: DestinationsNavigator) = Screen(
             )
         },
     ) { paddingValues ->
-        val copiedToClipboard = stringResource(id = R.string.copied_to_clipboard)
         Column(
             modifier = Modifier
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .verticalScroll(rememberScrollState())
                 .padding(paddingValues),
         ) {
+            EhSettingsContent()
+        }
+    }
+}
+
+@Composable
+context(_: Context, _: SnackbarHostState, _: DialogState, _: DestinationsNavigator, _: CoroutineScope)
+internal fun EhSettingsContent() {
+    fun launchSnackBar(content: String) = launch { snackbar(content) }
+    val hasSignedIn by Settings.hasSignedIn.collectAsState()
+    val copiedToClipboard = stringResource(id = R.string.copied_to_clipboard)
+    Column {
             if (hasSignedIn) {
                 val displayName by Settings.displayName.collectAsState()
                 Preference(
@@ -288,6 +301,5 @@ fun AnimatedVisibilityScope.EhScreen(navigator: DestinationsNavigator) = Screen(
                     state = Settings.hideHvEvents.asMutableState(),
                 )
             }
-        }
     }
 }
