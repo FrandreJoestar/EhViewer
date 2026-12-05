@@ -42,6 +42,7 @@ data class ListUrlBuilder(
     var minRating: Int = -1,
     var pageFrom: Int = -1,
     var pageTo: Int = -1,
+    var coverOnly: Boolean = false,
 ) {
 
     fun setIndex(index: String, isNext: Boolean = true) {
@@ -124,6 +125,7 @@ data class ListUrlBuilder(
         range = params["range"]?.toIntOrNull() ?: 0,
         category = params["f_cats"]?.toIntOrNull()?.let(EhUtils::invCategory) ?: EhUtils.NONE,
         keyword = params["f_search"],
+        coverOnly = params["fs_covers"] == "on",
     ) {
         if (params["advsearch"] == "1") {
             advanceSearch = 0
@@ -236,12 +238,12 @@ data class ListUrlBuilder(
             }
         }
         MODE_WHATS_HOT -> EhUrl.popularUrl
-        MODE_IMAGE_SEARCH -> ehUrl {
-            if (Settings.nonHMode.value) {
-                addQueryParameter("f_cats", "${EhUtils.invCategory(EhUtils.NON_H)}")
-            }
-            addQueryParameter("f_shash", requireNotNull(hash))
-        }.buildString()
+        MODE_IMAGE_SEARCH -> buildImageSearchUrl(
+            host = EhUrl.domain,
+            hash = requireNotNull(hash),
+            coverOnly = coverOnly,
+            nonHMode = Settings.nonHMode.value,
+        )
         MODE_TOPLIST -> ehUrl("toplist.php", EhUrl.DOMAIN_E) {
             addQueryParameter("tl", requireNotNull(keyword))
             addQueryParameterIfNotBlank("p", jumpTo)
@@ -289,3 +291,21 @@ internal fun formatUploaderQueryForNonH(rawUploader: String): String {
     }
     return if (' ' in unquoted) "uploader:\"$unquoted\"" else "uploader:$unquoted"
 }
+
+/**
+ * 拼装原站以图搜图（精确 SHA-1 哈希）请求 URL，可选附带仅搜封面参数 `fs_covers=on`。
+ */
+internal fun buildImageSearchUrl(
+    host: String,
+    hash: String,
+    coverOnly: Boolean,
+    nonHMode: Boolean = false,
+): String = ehUrl(host = host) {
+    if (nonHMode) {
+        addQueryParameter("f_cats", "${EhUtils.invCategory(EhUtils.NON_H)}")
+    }
+    addQueryParameter("f_shash", hash)
+    if (coverOnly) {
+        addQueryParameter("fs_covers", "on")
+    }
+}.buildString()

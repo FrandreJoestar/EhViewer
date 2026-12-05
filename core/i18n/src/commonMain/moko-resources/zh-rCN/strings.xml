@@ -768,5 +768,10 @@
     <string name="fav_sort_by_favorited_time">按收藏时间排序</string>
     <string name="fav_sort_by_gallery_update">按画廊更新时间排序</string>
     <string name="fav_search_note_only">仅搜收藏备注 (favnote:)</string>
+    <string name="parent_gallery_available">查看父画廊（旧版本）</string>
+    <string name="reader_search_galleries_with_image">以此图反查同源画廊</string>
+    <string name="reader_search_image_hash_unavailable">暂无法获取当前页图片哈希</string>
+    <string name="image_search_covers_only">仅搜索画廊封面</string>
+    <string name="image_search_exact_hint">按原图文件 SHA-1 精确匹配（原站已停用视觉相似图扫描）</string>
     <!-- Tachiyomi Reader End-->
 </resources>

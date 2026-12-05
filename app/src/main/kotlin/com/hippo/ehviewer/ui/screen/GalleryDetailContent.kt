@@ -122,6 +122,7 @@ import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.client.exception.EhException
 import com.hippo.ehviewer.client.exception.NoHathClientException
+import com.hippo.ehviewer.client.parser.GalleryDetailUrlParser
 import com.hippo.ehviewer.coil.PrefetchAround
 import com.hippo.ehviewer.coil.justDownload
 import com.hippo.ehviewer.collectAsState
@@ -641,6 +642,20 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
     }
     val keylineMargin = dimensionResource(com.hippo.ehviewer.R.dimen.keyline_margin)
     Spacer(modifier = Modifier.size(keylineMargin))
+    val parentGallery = remember(galleryDetail.parent) {
+        GalleryDetailUrlParser.parse(galleryDetail.parent, strict = false)
+    }
+    if (parentGallery != null) {
+        Box(contentAlignment = Alignment.Center) {
+            CrystalCard(
+                onClick = { navigate(parentGallery.gid asDstWith parentGallery.token) },
+                modifier = Modifier.fillMaxWidth().height(32.dp),
+            ) {
+            }
+            Text(text = stringResource(id = R.string.parent_gallery_available))
+        }
+        Spacer(modifier = Modifier.size(keylineMargin))
+    }
     if (galleryDetail.newerVersions.isNotEmpty()) {
         Box(contentAlignment = Alignment.Center) {
             CrystalCard(

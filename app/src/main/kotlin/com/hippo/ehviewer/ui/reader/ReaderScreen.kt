@@ -67,9 +67,11 @@ import com.ehviewer.core.ui.util.thenIf
 import com.ehviewer.core.util.launch
 import com.ehviewer.core.util.launchIO
 import com.ehviewer.core.util.unreachable
+import com.ehviewer.core.util.withUIContext
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.READER_THEME_SMART
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.coil.applyReaderColorFilters
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.download.DownloadManager
@@ -87,6 +89,7 @@ import com.hippo.ehviewer.gallery.useArchivePageLoader
 import com.hippo.ehviewer.gallery.useEhPageLoader
 import com.hippo.ehviewer.ui.MainActivity
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.screen.asDst
 import com.hippo.ehviewer.ui.theme.EhTheme
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitInputText
@@ -115,6 +118,8 @@ import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import moe.tarsin.navigate
+import moe.tarsin.snackbar
 import moe.tarsin.string
 import okio.Path.Companion.toPath
 
@@ -436,6 +441,23 @@ fun ReaderScreen(pageLoader: PageLoader, info: BaseGalleryInfo?, isLocalDownload
                             ReaderPageSheetMeta(
                                 retry = { pageLoader.retryPage(page.index) },
                                 retryOrigin = { pageLoader.retryPage(page.index, true) },
+                                searchByImage = {
+                                    launchIO {
+                                        val hash = pageLoader.getPageSearchHash(page.index)
+                                        if (!hash.isNullOrBlank()) {
+                                            withUIContext {
+                                                navigate(
+                                                    ListUrlBuilder(
+                                                        mode = ListUrlBuilder.MODE_IMAGE_SEARCH,
+                                                        hash = hash,
+                                                    ).asDst(),
+                                                )
+                                            }
+                                        } else {
+                                            snackbar(string(R.string.reader_search_image_hash_unavailable))
+                                        }
+                                    }
+                                },
                                 share = { launchIO { with(pageLoader) { shareImage(page, info) } } },
                                 copy = { launchIO { with(pageLoader) { copy(page) } } },
                                 save = { launchIO { with(pageLoader) { save(page) } } },

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,11 +19,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ehviewer.core.i18n.R
+import com.ehviewer.core.ui.component.LabeledCheckbox
 
 @Composable
 fun ImageSearch(
     image: Uri?,
     onSelectImage: () -> Unit,
+    coverOnly: Boolean = false,
+    onCoverOnlyChange: ((Boolean) -> Unit)? = null,
 ) = Column(
     modifier = Modifier.fillMaxWidth(),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -43,5 +47,19 @@ fun ImageSearch(
         modifier = Modifier.fillMaxWidth().padding(8.dp),
     ) {
         Text(text = stringResource(id = R.string.select_image))
+    }
+    if (onCoverOnlyChange != null) {
+        LabeledCheckbox(
+            checked = coverOnly,
+            onCheckedChange = onCoverOnlyChange,
+            label = stringResource(id = R.string.image_search_covers_only),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = stringResource(id = R.string.image_search_exact_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        )
     }
 }

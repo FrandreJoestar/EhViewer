@@ -9,12 +9,17 @@ import com.ehviewer.core.util.isAtLeastO
 import com.ehviewer.core.util.withNonCancellableContext
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.image.ByteBufferSource
 import com.hippo.ehviewer.image.Image
 import com.hippo.ehviewer.image.ImageSource
+import com.hippo.ehviewer.image.PathSource
 import com.hippo.ehviewer.util.FileUtils
 import com.hippo.ehviewer.util.OSUtils
 import com.hippo.ehviewer.util.detectAds
 import com.hippo.ehviewer.util.displayString
+import com.hippo.ehviewer.util.sha1
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.WeakHashMap
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.atomics.AtomicInt
@@ -29,7 +34,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import moe.tarsin.coroutines.NamedMutex
+import moe.tarsin.coroutines.runSuspendCatching
 import moe.tarsin.coroutines.withLock
 import okio.Path
 
@@ -315,5 +322,34 @@ abstract class PageLoader(
         }
     }
 
+    /**
+     * 获取当前页用于原站 `f_shash` 反查的哈希值；默认对本地缓存文件或内存缓冲区计算完整 SHA-1。
+     */
+    open suspend fun getPageSearchHash(index: Int): String? = withContext(Dispatchers.IO) {
+        runSuspendCatching {
+            openCachedPreviewSource(index)?.use { source ->
+                when (source) {
+                    is PathSource -> source.source.sha1()
+                    is ByteBufferSource -> computeByteBufferSha1(source.source)
+                }
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     abstract fun openSource(index: Int): ImageSource
+}
+
+/**
+ * 以固定分块缓冲区流式计算 ByteBuffer 内容的 SHA-1 小写十六进制摘要，避免一次性整图拷贝到 JVM 堆内存。
+ */
+internal fun computeByteBufferSha1(buffer: ByteBuffer): String {
+    val digest = MessageDigest.getInstance("SHA-1")
+    val dup = buffer.duplicate().apply { rewind() }
+    val chunk = ByteArray(8192)
+    while (dup.hasRemaining()) {
+        val len = minOf(chunk.size, dup.remaining())
+        dup.get(chunk, 0, len)
+        digest.update(chunk, 0, len)
+    }
+    return digest.digest().joinToString(separator = "") { "%02x".format(it) }
 }

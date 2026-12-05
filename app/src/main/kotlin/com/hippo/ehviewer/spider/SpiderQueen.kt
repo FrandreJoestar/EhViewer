@@ -331,6 +331,18 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         }
     }
 
+    /**
+     * 获取指定页的原图哈希前缀（E-Hentai pToken 即原图 SHA-1 前 10 位），供阅读器单页反查同源画廊使用。
+     */
+    suspend fun getPageImageHash(index: Int): String? {
+        if (!isReady || index !in 0 until size) return null
+        val cached = spiderInfo.pTokenMap[index]?.takeIf { it.isNotBlank() }
+        if (cached != null) return cached
+        return runSuspendCatching {
+            getPTokenFromMultiPageViewer(index) ?: getPTokenFromInternet(index)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     private fun readSpiderInfoFromLocal(): SpiderInfo? = spiderDen.downloadDir?.run {
         find(SPIDER_INFO_FILENAME)?.let { file ->
             readCompatFromPath(file)?.takeIf {

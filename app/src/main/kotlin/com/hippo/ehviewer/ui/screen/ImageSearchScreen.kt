@@ -53,6 +53,7 @@ fun AnimatedVisibilityScope.ImageSearchScreen(navigator: DestinationsNavigator) 
     val marginH = dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_h)
     val marginV = dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_list_margin_v)
     var imageUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var coverOnly by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -70,6 +71,7 @@ fun AnimatedVisibilityScope.ImageSearchScreen(navigator: DestinationsNavigator) 
                                 ListUrlBuilder(
                                     mode = MODE_IMAGE_SEARCH,
                                     hash = withIOContext { uri.toOkioPath().sha1() },
+                                    coverOnly = coverOnly,
                                 ).asDst(),
                             )
                         }
@@ -108,6 +110,8 @@ fun AnimatedVisibilityScope.ImageSearchScreen(navigator: DestinationsNavigator) 
                     onSelectImage = {
                         launch { imageUri = pickVisualMedia(ImageOnly) }
                     },
+                    coverOnly = coverOnly,
+                    onCoverOnlyChange = { coverOnly = it },
                 )
             }
         }

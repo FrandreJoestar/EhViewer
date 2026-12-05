@@ -786,5 +786,10 @@
     <string name="fav_sort_by_favorited_time">By favorited time</string>
     <string name="fav_sort_by_gallery_update">By gallery update time</string>
     <string name="fav_search_note_only">Search notes only (favnote:)</string>
+    <string name="parent_gallery_available">View parent gallery</string>
+    <string name="reader_search_galleries_with_image">Search galleries with this image</string>
+    <string name="reader_search_image_hash_unavailable">Unable to get image hash for this page</string>
+    <string name="image_search_covers_only">Only search gallery covers</string>
+    <string name="image_search_exact_hint">Matches exact original file SHA-1 hash on site (similarity scan has been retired by E-Hentai).</string>
     <!-- Tachiyomi Reader End-->
 </resources>
