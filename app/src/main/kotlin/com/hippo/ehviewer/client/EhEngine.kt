@@ -292,8 +292,35 @@ object EhEngine {
         }.fetchUsingAsText { this }
         EhCookieStore.flush()
         val snapshot = UConfigFormParser.parse(html) ?: getUConfigForm(gallerySite)
-        if (snapshot.favoriteCategories.size == 10) {
-            Settings.favCat = snapshot.favoriteCategories.toTypedArray()
+        if (snapshot.favoriteCategories.size == 10 && snapshot.favoriteCategories.any { it.isNotBlank() }) {
+            Settings.favCat = snapshot.favoriteCategories.mapIndexed { idx, name ->
+                name.ifBlank { "Favorites $idx" }
+            }.toTypedArray()
+        }
+        return snapshot
+    }
+
+    /**
+     * 切换 `uconfig.php` 当前激活配置档（Profile），刷新 Cookie 并返回新配置档的完整表单快照。
+     */
+    suspend fun switchUConfigProfile(
+        profileId: String,
+        gallerySite: Int = Settings.gallerySite.value,
+    ): UConfigSnapshot {
+        val url = EhUrl.getUConfigUrl(gallerySite)
+        val origin = if (gallerySite == EhUrl.SITE_EX) EhUrl.ORIGIN_EX else EhUrl.ORIGIN_E
+        val params = UConfigFormParser.buildSwitchProfileParams(profileId)
+        val html = ehRequest(url, url, origin) {
+            formBody {
+                params.forEach { (key, value) -> append(key, value) }
+            }
+        }.fetchUsingAsText { this }
+        EhCookieStore.flush()
+        val snapshot = UConfigFormParser.parse(html) ?: getUConfigForm(gallerySite)
+        if (snapshot.favoriteCategories.size == 10 && snapshot.favoriteCategories.any { it.isNotBlank() }) {
+            Settings.favCat = snapshot.favoriteCategories.mapIndexed { idx, name ->
+                name.ifBlank { "Favorites $idx" }
+            }.toTypedArray()
         }
         return snapshot
     }
@@ -385,6 +412,31 @@ object EhEngine {
                 append("usertag_action", "mass")
                 append("usertag_target", "delete")
                 append("modify_usertags[]", tagId.toString())
+            }
+        }.fetchUsingAsText { this }
+        return MyTagsParser.parse(html)
+    }
+
+    /**
+     * 更新指定 Tagset 的启用状态、默认高亮色与可选名称，并返回最新解析结果。
+     */
+    suspend fun saveMyTagSetSettings(
+        tagsetId: Int,
+        enabled: Boolean,
+        colorHex: String?,
+        renameTo: String? = null,
+    ): MyTagsPage {
+        val url = ehUrl(EhUrl.MY_TAGS_PATH) {
+            if (tagsetId > 0) addQueryParameter("tagset", tagsetId.toString())
+        }.buildString()
+        val html = ehRequest(url, url, EhUrl.origin) {
+            formBody {
+                append("tagset_action", "update")
+                if (enabled) append("tagset_enable", "on")
+                append("tagset_color", colorHex.orEmpty())
+                if (!renameTo.isNullOrBlank()) {
+                    append("tagset_name", renameTo.trim())
+                }
             }
         }.fetchUsingAsText { this }
         return MyTagsParser.parse(html)

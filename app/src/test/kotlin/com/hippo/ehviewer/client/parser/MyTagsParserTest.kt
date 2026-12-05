@@ -1,5 +1,6 @@
 package com.hippo.ehviewer.client.parser
 
+import com.hippo.ehviewer.client.MyTagsStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -108,5 +109,13 @@ class MyTagsParserTest {
         assertNull(MyTagsParser.normalizeHexColor("#default"))
         assertEquals(0xFF111111.toInt(), MyTagsParser.contrastTextArgb(0xFFFFFFFF.toInt()))
         assertEquals(0xFFFFFFFF.toInt(), MyTagsParser.contrastTextArgb(0xFF111111.toInt()))
+    }
+
+    @Test
+    fun pageJsonRoundTripPreservesTagsetsAndRules() {
+        val page = MyTagsParser.parse(sampleHtml)
+        val encoded = MyTagsStore.encodePageToJson(page)
+        val decoded = MyTagsStore.decodePageFromJson(encoded)
+        assertEquals(page, decoded)
     }
 }

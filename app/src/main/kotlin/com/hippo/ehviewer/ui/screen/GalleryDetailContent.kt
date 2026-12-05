@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.NewLabel
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.AssistChip
@@ -162,6 +163,7 @@ import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.awaitResult
 import com.hippo.ehviewer.ui.tools.awaitSelectAction
 import com.hippo.ehviewer.ui.tools.awaitSelectItem
+import com.hippo.ehviewer.ui.tools.awaitSelectTags
 import com.hippo.ehviewer.ui.tools.dialog
 import com.hippo.ehviewer.ui.tools.foldToLoadResult
 import com.hippo.ehviewer.ui.tools.getClippedRefreshKey
@@ -1001,6 +1003,27 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
                     }()
                 }
             },
+        )
+    }
+    if (galleryDetail.apiUid >= 0) {
+        Spacer(modifier = Modifier.height(6.dp))
+        AssistChip(
+            onClick = {
+                launchIO {
+                    val newTags = awaitSelectTags()
+                    if (newTags.isNotEmpty()) {
+                        galleryDetail.voteTag(newTags.joinToString(","), 1)
+                    }
+                }
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.NewLabel,
+                    contentDescription = null,
+                    modifier = Modifier.size(AssistChipDefaults.IconSize),
+                )
+            },
+            label = { Text(text = stringResource(id = R.string.action_add_tag)) },
         )
     }
     Spacer(modifier = Modifier.size(keylineMargin))

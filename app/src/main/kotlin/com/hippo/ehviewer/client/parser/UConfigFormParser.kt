@@ -42,6 +42,8 @@ data class UConfigCheckboxOption(
  */
 data class UConfigSnapshot(
     val profileName: String?,
+    val profiles: List<UConfigSelectOption> = emptyList(),
+    val selectedProfileValue: String? = null,
     val rawFields: List<Pair<String, String>>,
     val radioGroups: Map<String, List<UConfigRadioOption>>,
     val selectFields: Map<String, List<UConfigSelectOption>>,
@@ -83,7 +85,9 @@ object UConfigFormParser {
         val forms = FormRegex.findAll(html).map { it.groupValues[1] }.toList()
         if (forms.isEmpty()) return null
 
-        val profileName = extractSelectedProfileName(html)
+        val profiles = extractProfiles(html)
+        val selectedProfile = profiles.firstOrNull { it.selected } ?: profiles.firstOrNull()
+        val profileName = selectedProfile?.label
         // 优先命中包含分辨率字段 xr 或提交按钮 apply 的主设置表单，避开顶部独立 Profile 管理表单
         val mainForm = forms.firstOrNull { body ->
             body.contains("name=\"xr\"", ignoreCase = true) ||
@@ -186,12 +190,14 @@ object UConfigFormParser {
             rawFields += name to content
         }
 
-        val favCategories = (0..9).mapNotNull { idx ->
-            rawFields.lastOrNull { it.first == "favorite_$idx" }?.second?.takeIf { it.isNotBlank() }
+        val favCategories = (0..9).map { idx ->
+            rawFields.lastOrNull { it.first == "favorite_$idx" }?.second.orEmpty()
         }
 
         return UConfigSnapshot(
             profileName = profileName,
+            profiles = profiles,
+            selectedProfileValue = selectedProfile?.value,
             rawFields = rawFields,
             radioGroups = radioGroups,
             selectFields = selectFields,
@@ -247,18 +253,31 @@ object UConfigFormParser {
         return result
     }
 
-    private fun extractSelectedProfileName(html: String): String? {
+    /**
+     * 构造切换原站配置档（Profile）的表单参数。
+     */
+    fun buildSwitchProfileParams(profileId: String): List<Pair<String, String>> = listOf(
+        "profile_set" to profileId,
+        "profile_action" to "select",
+    )
+
+    private fun extractProfiles(html: String): List<UConfigSelectOption> {
         SelectRegex.findAll(html).forEach { match ->
             val attrs = parseAttributes(match.groupValues[1])
             if (attrs["name"]?.equals("profile_set", ignoreCase = true) == true) {
-                val options = OptionRegex.findAll(match.groupValues[2]).map { optMatch ->
+                return OptionRegex.findAll(match.groupValues[2]).map { optMatch ->
                     val optAttrs = parseAttributes(optMatch.groupValues[1])
-                    cleanText(optMatch.groupValues[2]) to optAttrs.containsKey("selected")
+                    val label = cleanText(optMatch.groupValues[2])
+                    val value = attrsValueOrLabel(optAttrs["value"], label)
+                    UConfigSelectOption(
+                        value = value,
+                        label = label,
+                        selected = optAttrs.containsKey("selected"),
+                    )
                 }.toList()
-                return options.firstOrNull { it.second }?.first ?: options.firstOrNull()?.first
             }
         }
-        return null
+        return emptyList()
     }
 
     private fun parseAttributes(rawAttrs: String): Map<String, String> = buildMap {

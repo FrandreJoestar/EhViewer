@@ -57,12 +57,18 @@ class UConfigFormParserTest {
         snapshot!!
 
         assertEquals("Default Profile", snapshot.profileName)
+        assertEquals(2, snapshot.profiles.size)
+        assertEquals("1", snapshot.selectedProfileValue)
+        assertEquals("Mobile Wi-Fi", snapshot.profiles[1].label)
         assertEquals("0", snapshot.currentValue("xr"))
         assertEquals("", snapshot.currentValue("co"))
         assertEquals("spammer1\nspammer2", snapshot.textAreas["xu"])
         assertEquals(4, snapshot.radioGroups["xr"]?.size)
         assertTrue(snapshot.radioGroups["xr"]?.last()?.disabled == true)
-        assertEquals(listOf("Favorites 0", "Favorites 1"), snapshot.favoriteCategories)
+        assertEquals(10, snapshot.favoriteCategories.size)
+        assertEquals("Favorites 0", snapshot.favoriteCategories[0])
+        assertEquals("Favorites 1", snapshot.favoriteCategories[1])
+        assertEquals("", snapshot.favoriteCategories[2])
         assertEquals("Japanese · Translated", snapshot.checkboxFields["xl_1024"]?.label)
         assertEquals("Chinese · Translated", snapshot.checkboxFields["xl_1034"]?.label)
     }
@@ -104,5 +110,23 @@ class UConfigFormParserTest {
         assertEquals("1280", map["rx"])
         assertEquals("Favorites 0", map["favorite_0"])
         assertFalse("profile_set" in map)
+    }
+
+    @Test
+    fun buildSwitchProfileParamsAndRenameFavorites() {
+        val switchParams = UConfigFormParser.buildSwitchProfileParams("2").toMap()
+        assertEquals("2", switchParams["profile_set"])
+        assertEquals("select", switchParams["profile_action"])
+
+        val snapshot = UConfigFormParser.parse(sampleHtml)!!
+        val renamed = UConfigFormParser.buildPostParams(
+            snapshot = snapshot,
+            overrides = UConfigOverrides(
+                singleValues = mapOf("favorite_0" to "My Top Picks", "favorite_5" to "Archive"),
+            ),
+        ).toMap()
+        assertEquals("My Top Picks", renamed["favorite_0"])
+        assertEquals("Favorites 1", renamed["favorite_1"])
+        assertEquals("Archive", renamed["favorite_5"])
     }
 }

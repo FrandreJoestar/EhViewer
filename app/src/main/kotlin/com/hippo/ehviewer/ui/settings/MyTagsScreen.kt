@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
@@ -121,6 +122,7 @@ fun AnimatedVisibilityScope.MyTagsScreen(navigator: DestinationsNavigator) = Scr
     var filterMode by rememberSaveable { mutableStateOf(MyTagsFilterMode.All) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showTagsetDialog by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<MyTagRule?>(null) }
 
     val page by MyTagsStore.pageFlow.collectAsState()
@@ -286,6 +288,54 @@ fun AnimatedVisibilityScope.MyTagsScreen(navigator: DestinationsNavigator) = Scr
                             }
                         }
 
+                        // 当前 Tagset 启用开关、默认色与改名设置条
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(enabled = !busy) { showTagsetDialog = true },
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val tsColorArgb = MyTagsParser.parseColorArgbOrNull(currentPage.tagsetColorHex)
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(tsColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.outlineVariant),
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    val tsTitle = currentPage.tagsets.firstOrNull { it.id == currentPage.tagsetId }?.name
+                                        ?: "Tagset #${currentPage.tagsetId}"
+                                    Text(
+                                        text = tsTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            if (currentPage.tagsetEnabled) R.string.mytags_tagset_enabled else R.string.mytags_tagset_disabled,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = stringResource(R.string.mytags_tagset_settings),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
@@ -419,6 +469,38 @@ fun AnimatedVisibilityScope.MyTagsScreen(navigator: DestinationsNavigator) = Scr
         }
     }
 
+    if (showTagsetDialog && page != null) {
+        val currentPage = page!!
+        val currentName = currentPage.tagsets.firstOrNull { it.id == currentPage.tagsetId }?.name
+            ?.substringBeforeLast(" (")
+            ?: "Tagset #${currentPage.tagsetId}"
+        MyTagSetSettingsDialog(
+            initialName = currentName,
+            initialEnabled = currentPage.tagsetEnabled,
+            initialColorHex = currentPage.tagsetColorHex,
+            onDismiss = { showTagsetDialog = false },
+            onConfirm = { enabled, colorHex, newName ->
+                showTagsetDialog = false
+                busy = true
+                launchIO {
+                    runSuspendCatching {
+                        MyTagsStore.updateTagSetSettings(
+                            enabled = enabled,
+                            colorHex = colorHex,
+                            renameTo = newName.takeIf { it.isNotBlank() && it != currentName },
+                        )
+                    }.onSuccess {
+                        busy = false
+                        snackbar(updatedTip)
+                    }.onFailure { err ->
+                        busy = false
+                        snackbar("$failedTip: ${err.displayString()}")
+                    }
+                }
+            },
+        )
+    }
+
     if (showAddDialog) {
         MyTagEditorDialog(
             initialTagName = "",
@@ -500,6 +582,94 @@ fun AnimatedVisibilityScope.MyTagsScreen(navigator: DestinationsNavigator) = Scr
             },
         )
     }
+}
+
+@Composable
+private fun MyTagSetSettingsDialog(
+    initialName: String,
+    initialEnabled: Boolean,
+    initialColorHex: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (enabled: Boolean, colorHex: String?, newName: String) -> Unit,
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var enabled by remember { mutableStateOf(initialEnabled) }
+    var selectedColor by remember { mutableStateOf(initialColorHex) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.mytags_tagset_settings)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text(text = stringResource(R.string.mytags_tagset_name)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { enabled = !enabled },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(text = stringResource(R.string.mytags_tagset_enable_label), modifier = Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.mytags_tagset_default_color),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .border(
+                                    width = if (selectedColor == null) 2.5.dp else 1.dp,
+                                    color = if (selectedColor == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    shape = CircleShape,
+                                )
+                                .clickable { selectedColor = null },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(imageVector = Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                        }
+                        PresetTagColors.forEach { hex ->
+                            val argb = MyTagsParser.parseColorArgbOrNull(hex) ?: return@forEach
+                            val isSelected = selectedColor.equals(hex, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(argb))
+                                    .border(
+                                        width = if (isSelected) 2.5.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                        shape = CircleShape,
+                                    )
+                                    .clickable { selectedColor = hex },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(enabled, selectedColor, name.trim()) }) {
+                Text(text = stringResource(android.R.string.ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(android.R.string.cancel))
+            }
+        },
+    )
 }
 
 @Composable

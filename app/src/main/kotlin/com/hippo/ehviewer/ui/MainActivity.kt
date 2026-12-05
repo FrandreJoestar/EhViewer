@@ -151,6 +151,7 @@ import com.ehviewer.core.util.isAtLeastS
 import com.ehviewer.core.util.withIOContext
 import com.hippo.ehviewer.EhApplication.Companion.initialized
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.client.MyTagsStore
 import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.client.parser.GalleryDetailUrlParser
 import com.hippo.ehviewer.client.parser.GalleryPageUrlParser
@@ -289,6 +290,16 @@ class MainActivity : AppCompatActivity() {
             }
 
             val hasNetwork = remember { connectivityManager.activeNetwork != null }
+            val hasSignedInForMyTags by Settings.hasSignedIn.collectAsState()
+            LaunchedEffect(hasSignedInForMyTags, hasNetwork) {
+                if (hasSignedInForMyTags) {
+                    withIOContext {
+                        MyTagsStore.preloadOnStart(allowNetwork = hasNetwork)
+                    }
+                } else {
+                    MyTagsStore.clear()
+                }
+            }
             if (!AppConfig.isBenchmark) {
                 val noNetwork = stringResource(R.string.no_network)
                 LaunchedEffect(Unit) {

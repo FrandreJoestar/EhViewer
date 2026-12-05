@@ -793,6 +793,18 @@
     <string name="mytags_highlight_color">高光色</string>
     <string name="mytags_quick_watch">雲端關注此標籤（My Tags）</string>
     <string name="mytags_quick_hide">雲端屏蔽此標籤（My Tags）</string>
+    <string name="uconfig_section_profile">多設定檔（Profile）</string>
+    <string name="uconfig_active_profile">目前生效設定檔（點擊一鍵切換）</string>
+    <string name="uconfig_profile_switched">已切換設定檔並重新載入設定</string>
+    <string name="uconfig_section_fav_names">雲端收藏夾名稱</string>
+    <string name="uconfig_fav_names_summary">線上重新命名 10 個雲端收藏夾（0~9）</string>
+    <string name="uconfig_fav_slot_label">收藏夾 %1$d</string>
+    <string name="mytags_tagset_settings">標籤集設定</string>
+    <string name="mytags_tagset_enabled">已啟用 · 點擊更名或設定預設高光色</string>
+    <string name="mytags_tagset_disabled">已停用 · 點擊啟用或編輯</string>
+    <string name="mytags_tagset_name">標籤集名稱</string>
+    <string name="mytags_tagset_enable_label">啟用此標籤集</string>
+    <string name="mytags_tagset_default_color">預設高光色</string>
     <!-- Tachiyomi Reader End-->
 </resources>
 

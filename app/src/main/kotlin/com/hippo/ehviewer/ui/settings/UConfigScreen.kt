@@ -103,6 +103,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
 
     val savedTip = stringResource(R.string.uconfig_saved)
     val saveFailedTip = stringResource(R.string.uconfig_save_failed)
+    val profileSwitchedTip = stringResource(R.string.uconfig_profile_switched)
     val switchWebTip = stringResource(R.string.uconfig_switch_web)
     val switchNativeTip = stringResource(R.string.uconfig_switch_native)
 
@@ -253,6 +254,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                     fun currentSingle(name: String): String = singleOverrides[name] ?: data.currentValue(name)
 
                     var expandExcludedLangs by rememberSaveable { mutableStateOf(false) }
+                    var expandFavNames by rememberSaveable { mutableStateOf(false) }
 
                     Column(
                         modifier = Modifier
@@ -263,6 +265,36 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                             .navigationBarsPadding(),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        // 0. 多配置档（Profile）一键切换
+                        if (data.profiles.size > 1) {
+                            UConfigSectionCard(title = stringResource(R.string.uconfig_section_profile)) {
+                                UConfigSelectChipGroup(
+                                    title = stringResource(R.string.uconfig_active_profile),
+                                    options = data.profiles,
+                                    selectedValue = data.selectedProfileValue.orEmpty(),
+                                    onSelect = { profileId ->
+                                        if (profileId != data.selectedProfileValue && !saving) {
+                                            saving = true
+                                            launchIO {
+                                                runSuspendCatching {
+                                                    EhEngine.switchUConfigProfile(profileId)
+                                                }.onSuccess { switched ->
+                                                    snapshot = switched
+                                                    singleOverrides.clear()
+                                                    checkboxOverrides.clear()
+                                                    saving = false
+                                                    snackbar(profileSwitchedTip)
+                                                }.onFailure { err ->
+                                                    saving = false
+                                                    snackbar("$saveFailedTip: ${err.displayString()}")
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
                         // 1. 图片画质与原图偏好
                         val xrOptions = data.radioGroups["xr"].orEmpty()
                         val oiOptions = data.radioGroups["oi"].orEmpty()
@@ -432,6 +464,45 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                         selectedValue = currentSingle("fs"),
                                         onSelect = { singleOverrides["fs"] = it },
                                     )
+                                }
+                            }
+                        }
+
+                        // 5. 云端 10 个收藏夹改名（favorite_0..9）
+                        UConfigSectionCard(title = stringResource(R.string.uconfig_section_fav_names)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { expandFavNames = !expandFavNames }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.uconfig_fav_names_summary),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    imageVector = if (expandFavNames) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                )
+                            }
+                            AnimatedVisibility(visible = expandFavNames) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    (0..9).forEach { idx ->
+                                        val key = "favorite_$idx"
+                                        OutlinedTextField(
+                                            value = currentSingle(key),
+                                            onValueChange = { singleOverrides[key] = it },
+                                            singleLine = true,
+                                            label = { Text(text = stringResource(R.string.uconfig_fav_slot_label, idx)) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
                                 }
                             }
                         }

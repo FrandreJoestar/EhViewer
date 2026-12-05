@@ -1,8 +1,11 @@
 package com.hippo.ehviewer.client.parser
 
+import kotlinx.serialization.Serializable
+
 /**
  * 原站 `mytags` 页面中的标签集选项。
  */
+@Serializable
 data class MyTagSetOption(
     val id: Int,
     val name: String,
@@ -12,6 +15,7 @@ data class MyTagSetOption(
 /**
  * 原站 `mytags` 单条云端标签规则（关注 / 屏蔽 / 权重 / 自定义高亮色）。
  */
+@Serializable
 data class MyTagRule(
     val tagId: Long,
     val name: String,
@@ -27,6 +31,7 @@ data class MyTagRule(
 /**
  * 解析后的 `mytags` 整页数据结构。
  */
+@Serializable
 data class MyTagsPage(
     val apiUid: Long,
     val apiKey: String,

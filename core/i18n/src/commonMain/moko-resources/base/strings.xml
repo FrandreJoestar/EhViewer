@@ -833,5 +833,17 @@
     <string name="mytags_highlight_color">Highlight color</string>
     <string name="mytags_quick_watch">Watch tag in My Tags</string>
     <string name="mytags_quick_hide">Hide tag in My Tags</string>
+    <string name="uconfig_section_profile">Configuration Profile</string>
+    <string name="uconfig_active_profile">Active Profile</string>
+    <string name="uconfig_profile_switched">Switched profile and reloaded settings</string>
+    <string name="uconfig_section_fav_names">Cloud Favorite Categories</string>
+    <string name="uconfig_fav_names_summary">Rename 10 cloud favorite slots (0–9)</string>
+    <string name="uconfig_fav_slot_label">Favorites %1$d</string>
+    <string name="mytags_tagset_settings">Tagset settings</string>
+    <string name="mytags_tagset_enabled">Tagset enabled · Tap to edit color or rename</string>
+    <string name="mytags_tagset_disabled">Tagset disabled · Tap to enable or edit</string>
+    <string name="mytags_tagset_name">Tagset name</string>
+    <string name="mytags_tagset_enable_label">Enable this Tagset</string>
+    <string name="mytags_tagset_default_color">Default highlight color</string>
     <!-- Tachiyomi Reader End-->
 </resources>
