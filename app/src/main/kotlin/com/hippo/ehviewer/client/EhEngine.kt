@@ -42,6 +42,8 @@ import com.hippo.ehviewer.client.exception.NoHitsFoundException
 import com.hippo.ehviewer.client.exception.NotLoggedInException
 import com.hippo.ehviewer.client.exception.ParseException
 import com.hippo.ehviewer.client.parser.ArchiveParser
+import com.hippo.ehviewer.client.parser.CommunityToplistParser
+import com.hippo.ehviewer.client.parser.CommunityToplistResult
 import com.hippo.ehviewer.client.parser.EventPaneParser
 import com.hippo.ehviewer.client.parser.FavParserResult
 import com.hippo.ehviewer.client.parser.FavoritesParser
@@ -51,12 +53,16 @@ import com.hippo.ehviewer.client.parser.GalleryListParser
 import com.hippo.ehviewer.client.parser.GalleryMultiPageViewerPTokenParser
 import com.hippo.ehviewer.client.parser.GalleryPageParser
 import com.hippo.ehviewer.client.parser.GalleryTokenApiParser
+import com.hippo.ehviewer.client.parser.GpExchangeResult
+import com.hippo.ehviewer.client.parser.HathPerksResult
 import com.hippo.ehviewer.client.parser.HomeParser
 import com.hippo.ehviewer.client.parser.MyTagsPage
 import com.hippo.ehviewer.client.parser.MyTagsParser
 import com.hippo.ehviewer.client.parser.ProfileParser
 import com.hippo.ehviewer.client.parser.RateGalleryResult
 import com.hippo.ehviewer.client.parser.SignInParser
+import com.hippo.ehviewer.client.parser.SiteHubParser
+import com.hippo.ehviewer.client.parser.SiteNewsItem
 import com.hippo.ehviewer.client.parser.TorrentParser
 import com.hippo.ehviewer.client.parser.TorrentResult
 import com.hippo.ehviewer.client.parser.UConfigFormParser
@@ -440,6 +446,42 @@ object EhEngine {
             }
         }.fetchUsingAsText { this }
         return MyTagsParser.parse(html)
+    }
+
+    /**
+     * 拉取并解析原站社区排行榜（上传者榜 `21..25`、标签贡献榜 `31..35`、H@H 榜 `41..45`）。
+     */
+    suspend fun getCommunityToplist(tl: String, page: Int = 0): CommunityToplistResult {
+        val url = ehUrl("toplist.php", EhUrl.DOMAIN_E) {
+            addQueryParameter("tl", tl)
+            if (page > 0) addQueryParameter("p", page.toString())
+        }.buildString()
+        val html = ehRequest(url, EhUrl.REFERER_E).fetchUsingAsText { this }
+        return CommunityToplistParser.parse(html, currentPage = page)
+    }
+
+    /**
+     * 拉取并解析原站官方新闻公告（`news.php`）。
+     */
+    suspend fun getSiteNews(): List<SiteNewsItem> {
+        val html = ehRequest(EhUrl.URL_NEWS, EhUrl.REFERER_E).fetchUsingAsText { this }
+        return SiteHubParser.parseNews(html)
+    }
+
+    /**
+     * 拉取并解析原站 Hath Perks 特权列表（`hathperks.php`，需登录）。
+     */
+    suspend fun getHathPerks(): HathPerksResult {
+        val html = ehRequest(EhUrl.URL_HATH_PERKS, EhUrl.REFERER_E).fetchUsingAsText { this }
+        return SiteHubParser.parseHathPerks(html)
+    }
+
+    /**
+     * 拉取并解析原站 GP 汇率与买卖盘口（`exchange.php?t=gp`，需登录）。
+     */
+    suspend fun getGpExchange(): GpExchangeResult {
+        val html = ehRequest(EhUrl.URL_FUNDS, EhUrl.REFERER_E).fetchUsingAsText { this }
+        return SiteHubParser.parseGpExchange(html)
     }
 
     suspend fun getGalleryPage(url: String, gid: Long, token: String): GalleryPageParser.Result {

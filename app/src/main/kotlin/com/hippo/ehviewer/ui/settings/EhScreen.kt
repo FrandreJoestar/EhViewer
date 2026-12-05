@@ -40,8 +40,10 @@ import com.hippo.ehviewer.client.EhTagDatabase
 import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.ui.Screen
+import com.hippo.ehviewer.ui.destinations.CommunityToplistScreenDestination
 import com.hippo.ehviewer.ui.destinations.FilterScreenDestination
 import com.hippo.ehviewer.ui.destinations.MyTagsScreenDestination
+import com.hippo.ehviewer.ui.destinations.SiteHubScreenDestination
 import com.hippo.ehviewer.ui.destinations.UConfigScreenDestination
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.tools.DialogState
@@ -145,6 +147,14 @@ internal fun EhSettingsContent() {
                     summary = stringResource(id = R.string.settings_my_tags_summary),
                 ) { navigate(MyTagsScreenDestination) }
             }
+            Preference(
+                title = stringResource(id = R.string.community_toplist_title),
+                summary = stringResource(id = R.string.community_toplist_entry),
+            ) { navigate(CommunityToplistScreenDestination) }
+            Preference(
+                title = stringResource(id = R.string.site_hub_title),
+                summary = stringResource(id = R.string.site_hub_summary),
+            ) { navigate(SiteHubScreenDestination()) }
             var defaultFavSlot by Settings.defaultFavSlot.asMutableState()
             val disabled = stringResource(id = R.string.disabled_nav)
             val localFav = stringResource(id = R.string.local_favorites)
