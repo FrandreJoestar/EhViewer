@@ -110,15 +110,15 @@ android {
     val releaseVersionCode = providers.gradleProperty("releaseVersionCode").orNull
         ?.trim()
         ?.toIntOrNull()
-        ?: 180067
+        ?: 180068
 
     defaultConfig {
         applicationId = "com.ys.ehviewer"
         versionCode = releaseVersionCode
         versionName = if (snapshot) {
-            "1.16.3-SNAPSHOT"
+            "1.16.4-SNAPSHOT"
         } else {
-            releaseVersionProp ?: "1.16.3"
+            releaseVersionProp ?: "1.16.4"
         }
         buildConfigField("boolean", "SNAPSHOT", "$snapshot")
         buildConfigField("String", "RAW_VERSION_NAME", "\"$versionName\"")
