@@ -70,6 +70,7 @@ import com.hippo.ehviewer.client.parser.UConfigOverrides
 import com.hippo.ehviewer.client.parser.UConfigRadioOption
 import com.hippo.ehviewer.client.parser.UConfigSelectOption
 import com.hippo.ehviewer.client.parser.UConfigSnapshot
+import com.hippo.ehviewer.client.parser.clearConfirmedOverrides
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.util.displayString
@@ -127,21 +128,24 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
     fun applyNativeChanges() {
         val currentSnapshot = snapshot ?: return
         if (saving) return
+        val sentSingle = singleOverrides.toMap()
+        val sentCheckbox = checkboxOverrides.toMap()
         saving = true
         launchIO {
             val params = UConfigFormParser.buildPostParams(
                 snapshot = currentSnapshot,
                 overrides = UConfigOverrides(
-                    singleValues = singleOverrides.toMap(),
-                    checkboxValues = checkboxOverrides.toMap(),
+                    singleValues = sentSingle,
+                    checkboxValues = sentCheckbox,
                 ),
             )
             runSuspendCatching {
                 EhEngine.saveUConfigForm(params)
             }.onSuccess { refreshed ->
                 snapshot = refreshed
-                singleOverrides.clear()
-                checkboxOverrides.clear()
+                // 仅清理本次提交已确认的字段，避免并发期间的新输入被误清空
+                clearConfirmedOverrides(singleOverrides, sentSingle)
+                clearConfirmedOverrides(checkboxOverrides, sentCheckbox)
                 saving = false
                 snackbar(savedTip)
             }.onFailure { err ->
@@ -272,6 +276,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                     title = stringResource(R.string.uconfig_active_profile),
                                     options = data.profiles,
                                     selectedValue = data.selectedProfileValue.orEmpty(),
+                                    enabled = !saving,
                                     onSelect = { profileId ->
                                         if (profileId != data.selectedProfileValue && !saving) {
                                             saving = true
@@ -305,6 +310,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                         title = stringResource(R.string.uconfig_image_size),
                                         options = xrOptions,
                                         selectedValue = currentSingle("xr"),
+                                        enabled = !saving,
                                         onSelect = { singleOverrides["xr"] = it },
                                     )
                                 }
@@ -314,6 +320,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                         title = stringResource(R.string.uconfig_original_images),
                                         options = oiOptions,
                                         selectedValue = currentSingle("oi"),
+                                        enabled = !saving,
                                         onSelect = { singleOverrides["oi"] = it },
                                     )
                                 }
@@ -330,6 +337,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                         title = stringResource(R.string.uconfig_hath_region),
                                         options = coOptions,
                                         selectedValue = currentSingle("co"),
+                                        enabled = !saving,
                                         onSelect = { singleOverrides["co"] = it },
                                     )
                                 }
@@ -343,10 +351,11 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                     Spacer(modifier = Modifier.height(4.dp))
                                     val selectedUh = currentSingle("uh")
                                     uhOptions.forEach { option ->
+                                        val rowEnabled = !option.disabled && !saving
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable(enabled = !option.disabled) {
+                                                .clickable(enabled = rowEnabled) {
                                                     singleOverrides["uh"] = option.value
                                                 }
                                                 .padding(vertical = 4.dp),
@@ -355,13 +364,13 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                             RadioButton(
                                                 selected = selectedUh == option.value,
                                                 onClick = { singleOverrides["uh"] = option.value },
-                                                enabled = !option.disabled,
+                                                enabled = rowEnabled,
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = option.label,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = if (option.disabled) {
+                                                color = if (!rowEnabled) {
                                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurface
@@ -385,6 +394,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                             OutlinedTextField(
                                 value = currentSingle("xu"),
                                 onValueChange = { singleOverrides["xu"] = it },
+                                enabled = !saving,
                                 placeholder = { Text(text = stringResource(R.string.uconfig_excluded_uploaders_hint)) },
                                 minLines = 3,
                                 maxLines = 6,
@@ -424,7 +434,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                             FilterChip(
                                                 selected = isChecked,
                                                 onClick = { checkboxOverrides[cb.name] = !isChecked },
-                                                enabled = !cb.disabled,
+                                                enabled = !cb.disabled && !saving,
                                                 label = { Text(text = cb.label) },
                                             )
                                         }
@@ -444,6 +454,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                         title = stringResource(R.string.uconfig_comment_sort),
                                         options = csOptions,
                                         selectedValue = currentSingle("cs"),
+                                        enabled = !saving,
                                         onSelect = { singleOverrides["cs"] = it },
                                     )
                                 }
@@ -453,6 +464,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                         title = stringResource(R.string.uconfig_tag_sort),
                                         options = tbOptions,
                                         selectedValue = currentSingle("tb"),
+                                        enabled = !saving,
                                         onSelect = { singleOverrides["tb"] = it },
                                     )
                                 }
@@ -462,6 +474,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                         title = stringResource(R.string.uconfig_favorites_sort),
                                         options = fsOptions,
                                         selectedValue = currentSingle("fs"),
+                                        enabled = !saving,
                                         onSelect = { singleOverrides["fs"] = it },
                                     )
                                 }
@@ -498,6 +511,7 @@ fun AnimatedVisibilityScope.UConfigScreen(navigator: DestinationsNavigator) = Sc
                                         OutlinedTextField(
                                             value = currentSingle(key),
                                             onValueChange = { singleOverrides[key] = it },
+                                            enabled = !saving,
                                             singleLine = true,
                                             label = { Text(text = stringResource(R.string.uconfig_fav_slot_label, idx)) },
                                             modifier = Modifier.fillMaxWidth(),
@@ -551,6 +565,7 @@ private fun UConfigRadioChipGroup(
     title: String,
     options: List<UConfigRadioOption>,
     selectedValue: String,
+    enabled: Boolean = true,
     onSelect: (String) -> Unit,
 ) {
     Text(
@@ -568,7 +583,7 @@ private fun UConfigRadioChipGroup(
             FilterChip(
                 selected = selectedValue == option.value,
                 onClick = { onSelect(option.value) },
-                enabled = !option.disabled,
+                enabled = enabled && !option.disabled,
                 label = { Text(text = option.label) },
             )
         }
@@ -580,6 +595,7 @@ private fun UConfigSelectChipGroup(
     title: String,
     options: List<UConfigSelectOption>,
     selectedValue: String,
+    enabled: Boolean = true,
     onSelect: (String) -> Unit,
 ) {
     Text(
@@ -597,6 +613,7 @@ private fun UConfigSelectChipGroup(
             FilterChip(
                 selected = selectedValue == option.value,
                 onClick = { onSelect(option.value) },
+                enabled = enabled && !option.disabled,
                 label = { Text(text = option.label) },
             )
         }

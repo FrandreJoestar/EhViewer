@@ -3,6 +3,7 @@ package com.hippo.ehviewer.client.parser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -128,5 +129,86 @@ class UConfigFormParserTest {
         assertEquals("My Top Picks", renamed["favorite_0"])
         assertEquals("Favorites 1", renamed["favorite_1"])
         assertEquals("Archive", renamed["favorite_5"])
+    }
+
+    @Test
+    fun parsePreservesRawAngleBracketInQuotedValueAndExcludesDisabledControls() {
+        val trickyHtml = """
+            <html><body>
+            <form action="uconfig.php" method="post">
+              <input type="radio" name="xr" id="xr_0" value="0" checked="checked" />
+              <input type="radio" name="locked_radio" value="9" checked="checked" disabled="disabled" />
+              <input type="checkbox" name="locked_cb" value="on" checked disabled />
+              <input type="text" name="locked_text" value="do_not_submit" disabled />
+              <select name="locked_select" disabled>
+                <option value="A" selected>Alpha</option>
+              </select>
+              <textarea name="locked_area" disabled>ignored</textarea>
+              <input type="text" name="favorite_0" value="A > B => C" />
+              <input type="text" value="Solo > One" name="favorite_1" />
+              <input type="submit" name="apply" value="Apply" />
+            </form>
+            </body></html>
+        """.trimIndent()
+
+        val snapshot = UConfigFormParser.parse(trickyHtml)
+        assertNotNull(snapshot)
+        snapshot!!
+
+        // 引号内合法的原始 > 不得截断属性值，后续字段名也不得丢失
+        assertEquals("A > B => C", snapshot.favoriteCategories[0])
+        assertEquals("Solo > One", snapshot.favoriteCategories[1])
+
+        // 已选但禁用的控件可供 UI 展示，但绝不能加入提交参数
+        assertTrue(snapshot.radioGroups["locked_radio"]?.firstOrNull()?.disabled == true)
+        assertTrue(snapshot.checkboxFields["locked_cb"]?.disabled == true)
+
+        val params = UConfigFormParser.buildPostParams(
+            snapshot = snapshot,
+            overrides = UConfigOverrides(
+                singleValues = mapOf("xr" to "0", "locked_radio" to "9"),
+                checkboxValues = mapOf("locked_cb" to true),
+            ),
+        ).toMap()
+
+        assertEquals("A > B => C", params["favorite_0"])
+        assertEquals("Solo > One", params["favorite_1"])
+        assertFalse("locked_radio" in params)
+        assertFalse("locked_cb" in params)
+        assertFalse("locked_text" in params)
+        assertFalse("locked_select" in params)
+        assertFalse("locked_area" in params)
+    }
+
+    @Test
+    fun parseReturnsNullOnMalformedUnclosedInputTag() {
+        val brokenHtml = """
+            <form action="uconfig.php" method="post">
+              <input type="radio" name="xr" value="0" checked />
+              <input type="text" name="favorite_0" value="unclosed quote >
+              <input type="submit" name="apply" value="Apply" />
+            </form>
+        """.trimIndent()
+
+        assertNull(UConfigFormParser.parse(brokenHtml))
+    }
+
+    @Test
+    fun clearConfirmedOverridesPreservesEditsMadeDuringSave() {
+        val current = mutableMapOf(
+            "xr" to "3",
+            "favorite_0" to "Edited During Save",
+            "favorite_1" to "Brand New Field",
+        )
+        val submitted = mapOf(
+            "xr" to "3",
+            "favorite_0" to "Old Value Sent",
+        )
+
+        clearConfirmedOverrides(current, submitted)
+
+        assertFalse("xr" in current)
+        assertEquals("Edited During Save", current["favorite_0"])
+        assertEquals("Brand New Field", current["favorite_1"])
     }
 }

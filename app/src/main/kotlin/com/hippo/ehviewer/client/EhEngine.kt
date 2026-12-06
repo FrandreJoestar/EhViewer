@@ -332,7 +332,7 @@ object EhEngine {
     }
 
     /**
-     * 拉取并解析云端「我的标签（My Tags）」指定标签集。
+     * 拉取并解析云端「我的标签（My Tags）」指定标签集；非合法页面直接抛错，避免把错误页误判为空规则。
      */
     suspend fun getMyTags(tagsetId: Int? = null): MyTagsPage {
         val url = ehUrl(
@@ -343,11 +343,11 @@ object EhEngine {
             }
         }.buildString()
         val html = ehRequest(url, EhUrl.referer).fetchUsingAsText { this }
-        return MyTagsParser.parse(html)
+        return MyTagsParser.parseStrict(html) ?: throw EhException("Failed to parse My Tags page")
     }
 
     /**
-     * 向指定 Tagset 新增一条云端标签规则并返回最新解析结果。
+     * 向指定 Tagset 新增一条云端标签规则，校验响应页面有效且目标标签已实际落库。
      */
     suspend fun addMyTag(
         tagsetId: Int,
@@ -371,7 +371,9 @@ object EhEngine {
                 append("tagweight_new", weight.coerceIn(-99, 99).toString())
             }
         }.fetchUsingAsText { this }
-        return MyTagsParser.parse(html)
+        val page = MyTagsParser.parseStrict(html) ?: throw EhException("Invalid response while adding tag")
+        MyTagsParser.verifyAddResult(page, tagsetId, tagName, watched, hidden)?.let { throw EhException(it) }
+        return page
     }
 
     /**
@@ -407,7 +409,7 @@ object EhEngine {
     }
 
     /**
-     * 从指定 Tagset 删除一条已有云端标签规则并返回最新解析结果。
+     * 从指定 Tagset 删除一条已有云端标签规则，校验响应有效且目标标签已实际移除。
      */
     suspend fun deleteMyTag(tagsetId: Int, tagId: Long): MyTagsPage {
         val url = ehUrl(EhUrl.MY_TAGS_PATH) {
@@ -420,11 +422,13 @@ object EhEngine {
                 append("modify_usertags[]", tagId.toString())
             }
         }.fetchUsingAsText { this }
-        return MyTagsParser.parse(html)
+        val page = MyTagsParser.parseStrict(html) ?: throw EhException("Invalid response while deleting tag")
+        MyTagsParser.verifyDeleteResult(page, tagsetId, tagId)?.let { throw EhException(it) }
+        return page
     }
 
     /**
-     * 更新指定 Tagset 的启用状态、默认高亮色与可选名称，并返回最新解析结果。
+     * 更新指定 Tagset 的启用状态、默认高亮色与可选名称，校验响应有效且改动已实际生效。
      */
     suspend fun saveMyTagSetSettings(
         tagsetId: Int,
@@ -445,7 +449,9 @@ object EhEngine {
                 }
             }
         }.fetchUsingAsText { this }
-        return MyTagsParser.parse(html)
+        val page = MyTagsParser.parseStrict(html) ?: throw EhException("Invalid response while saving tagset")
+        MyTagsParser.verifyTagSetUpdateResult(page, tagsetId, enabled, colorHex)?.let { throw EhException(it) }
+        return page
     }
 
     /**

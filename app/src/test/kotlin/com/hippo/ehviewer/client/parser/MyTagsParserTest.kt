@@ -112,10 +112,49 @@ class MyTagsParserTest {
     }
 
     @Test
-    fun pageJsonRoundTripPreservesTagsetsAndRules() {
+    fun displayCacheStripsCredentialsAndIsolatesByAccount() {
         val page = MyTagsParser.parse(sampleHtml)
-        val encoded = MyTagsStore.encodePageToJson(page)
-        val decoded = MyTagsStore.decodePageFromJson(encoded)
-        assertEquals(page, decoded)
+        val encoded = MyTagsStore.encodeDisplayCacheToJson("uid_123456", page)
+        // 磁盘缓存严禁包含 apiUid 与 apiKey 明文
+        assertFalse(encoded.contains("a1b2c3d4e5f60718293a"))
+        assertFalse(encoded.contains("apiKey"))
+        assertFalse(encoded.contains("apiUid"))
+
+        // 账号不匹配时拒绝恢复缓存
+        assertNull(MyTagsStore.decodeDisplayCacheFromJson(encoded, "uid_999999"))
+
+        // 账号匹配时仅恢复展示数据，凭证字段保持未填充状态
+        val decoded = MyTagsStore.decodeDisplayCacheFromJson(encoded, "uid_123456")
+        assertEquals(-1L, decoded?.apiUid)
+        assertEquals("", decoded?.apiKey)
+        assertEquals(page.tagsetId, decoded?.tagsetId)
+        assertEquals(page.tags, decoded?.tags)
+    }
+
+    @Test
+    fun parseStrictRejectsErrorPageAndVerifiesMutations() {
+        // HTTP 200 错误页不含 mytags 表单与凭证时必须返回 null，绝不覆盖成空标签集
+        assertNull(MyTagsParser.parseStrict("<html><body><p>Temporary error occurred</p></body></html>"))
+
+        val page = MyTagsParser.parseStrict(sampleHtml)!!
+        // 新增校验：存在的标签通过，未写入或标志不一致报错
+        assertNull(MyTagsParser.verifyAddResult(page, expectedTagsetId = 2, tagName = "female:catgirl", expectedWatched = true, expectedHidden = false))
+        assertTrue(MyTagsParser.verifyAddResult(page, expectedTagsetId = 2, tagName = "female:missing", expectedWatched = true, expectedHidden = false) != null)
+        assertTrue(MyTagsParser.verifyAddResult(page, expectedTagsetId = 1, tagName = "female:catgirl", expectedWatched = true, expectedHidden = false) != null)
+
+        // 删除校验：仍在列表中的标签报错，已消失的通过
+        assertTrue(MyTagsParser.verifyDeleteResult(page, expectedTagsetId = 2, deletedTagId = 1001L) != null)
+        assertNull(MyTagsParser.verifyDeleteResult(page, expectedTagsetId = 2, deletedTagId = 9999L))
+
+        // Tagset 更新校验
+        assertNull(MyTagsParser.verifyTagSetUpdateResult(page, expectedTagsetId = 2, expectedEnabled = true, expectedColorHex = "#3399ff"))
+        assertTrue(MyTagsParser.verifyTagSetUpdateResult(page, expectedTagsetId = 2, expectedEnabled = false, expectedColorHex = "#3399ff") != null)
+    }
+
+    @Test
+    fun resolveUpsertWeightPreservesExistingWeightWhenUnspecified() {
+        assertEquals(35, resolveUpsertWeight(existingWeight = 35, requestedWeight = null))
+        assertEquals(-20, resolveUpsertWeight(existingWeight = 35, requestedWeight = -20))
+        assertEquals(DEFAULT_MY_TAG_WEIGHT, resolveUpsertWeight(existingWeight = null, requestedWeight = null))
     }
 }

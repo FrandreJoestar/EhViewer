@@ -29,9 +29,8 @@ data class MyTagRule(
 }
 
 /**
- * 解析后的 `mytags` 整页数据结构。
+ * 解析后的 `mytags` 整页数据结构（`apiUid`/`apiKey` 仅活在进程内存中，绝不落盘）。
  */
-@Serializable
 data class MyTagsPage(
     val apiUid: Long,
     val apiKey: String,
@@ -40,7 +39,39 @@ data class MyTagsPage(
     val tagsetColorHex: String?,
     val tagsets: List<MyTagSetOption>,
     val tags: List<MyTagRule>,
+    val errorMessage: String? = null,
 )
+
+/**
+ * 仅供本地磁盘缓存使用的脱敏展示模型：按账号隔离且彻底剔除 `apiUid` 与 `apiKey`。
+ */
+@Serializable
+internal data class MyTagsDisplayCache(
+    val accountKey: String,
+    val tagsetId: Int,
+    val tagsetEnabled: Boolean,
+    val tagsetColorHex: String?,
+    val tagsets: List<MyTagSetOption>,
+    val tags: List<MyTagRule>,
+) {
+    fun toDisplayPage(): MyTagsPage = MyTagsPage(
+        apiUid = -1L,
+        apiKey = "",
+        tagsetId = tagsetId,
+        tagsetEnabled = tagsetEnabled,
+        tagsetColorHex = tagsetColorHex,
+        tagsets = tagsets,
+        tags = tags,
+    )
+}
+
+internal const val DEFAULT_MY_TAG_WEIGHT = 10
+
+/**
+ * 计算单条标签写入权重：调用方未显式传入权重时保留已有规则权重，仅新建规则时使用默认值 10。
+ */
+internal fun resolveUpsertWeight(existingWeight: Int?, requestedWeight: Int?): Int =
+    (requestedWeight ?: existingWeight ?: DEFAULT_MY_TAG_WEIGHT).coerceIn(-99, 99)
 
 object MyTagsParser {
     private val ApiUidRegex = Regex("""var\s+apiuid\s*=\s*(\d+)""")
@@ -48,37 +79,47 @@ object MyTagsParser {
     private val TagsetVarRegex = Regex("""var\s+tagset\s*=\s*(\d+)""")
     private val SelectRegex = Regex("""<select\b([^>]*)>([\s\S]*?)</select>""", RegexOption.IGNORE_CASE)
     private val OptionRegex = Regex("""<option\b([^>]*)>([\s\S]*?)</option>""", RegexOption.IGNORE_CASE)
-    private val InputByIdRegex = Regex("""<input\b([^>]*?)/?>""", RegexOption.IGNORE_CASE)
     private val UserTagRowRegex = Regex("""id\s*=\s*["']usertag_(\d+)["'][\s\S]*?(?=(?:id\s*=\s*["']usertag_\d+["'])|</form>|$)""", RegexOption.IGNORE_CASE)
     private val TagTitleRegex = Regex("""title\s*=\s*["']([^"']+:[^"']+)["']""", RegexOption.IGNORE_CASE)
     private val TagPreviewTextRegex = Regex("""id\s*=\s*["']tagpreview_\d+["'][^>]*>([\s\S]*?)</""", RegexOption.IGNORE_CASE)
-    private val AttrRegex = Regex("""([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
+    private val PageErrorRegex = Regex("""<(?:div|p)\b[^>]*\b(?:id\s*=\s*["']tagerr["']|class\s*=\s*["'][^"']*\bbr\b[^"']*["'])[^>]*>([\s\S]*?)</(?:div|p)>""", RegexOption.IGNORE_CASE)
     private val HtmlTagRegex = Regex("""<[^>]+>""")
     private val HexColorRegex = Regex("""^#?[0-9a-fA-F]{6}$""")
 
     /**
-     * 解析 `mytags` 页面 HTML，提取 `apiuid`/`apikey`、Tagset 列表与所有用户标签规则。
+     * 严格解析 `mytags` 页面 HTML；若回包不具备合法的 `mytags` 表单或凭证特征（如 HTTP 200 错误页），返回 `null`。
      */
-    fun parse(html: String): MyTagsPage {
+    fun parseStrict(html: String): MyTagsPage? {
         val apiUid = ApiUidRegex.find(html)?.groupValues?.get(1)?.toLongOrNull() ?: -1L
         val apiKey = ApiKeyRegex.find(html)?.groupValues?.get(1).orEmpty()
 
         val tagsets = extractTagsets(html)
+        val inputsById = buildMap<String, Map<String, String>> {
+            UConfigFormParser.scanOpeningTags(html, "input").forEach { tag ->
+                val id = tag.attrs["id"]?.lowercase()?.trim().orEmpty()
+                if (id.isNotEmpty()) put(id, tag.attrs)
+            }
+        }
+
+        val hasCredentials = apiUid > 0L && apiKey.isNotBlank()
+        val hasMyTagsControls = "tagname_new" in inputsById ||
+            "tagset_enable" in inputsById ||
+            html.contains("usertag_action", ignoreCase = true) ||
+            tagsets.isNotEmpty()
+        if (!hasCredentials && !hasMyTagsControls) {
+            return null
+        }
+
         val tagsetId = TagsetVarRegex.find(html)?.groupValues?.get(1)?.toIntOrNull()
             ?: tagsets.firstOrNull { it.selected }?.id
             ?: tagsets.firstOrNull()?.id
             ?: 1
 
-        val inputsById = buildMap<String, Map<String, String>> {
-            InputByIdRegex.findAll(html).forEach { match ->
-                val attrs = parseAttributes(match.groupValues[1])
-                val id = attrs["id"]?.lowercase()?.trim().orEmpty()
-                if (id.isNotEmpty()) put(id, attrs)
-            }
-        }
-
         val tagsetEnabled = inputsById["tagset_enable"]?.containsKey("checked") ?: true
         val tagsetColorHex = normalizeHexColor(inputsById["tagcolor"]?.get("value"))
+        val pageError = PageErrorRegex.find(html)?.groupValues?.get(1)
+            ?.let { UConfigFormParser.unescapeHtml(HtmlTagRegex.replace(it, "")).trim() }
+            ?.takeIf { it.isNotEmpty() }
 
         val tags = mutableListOf<MyTagRule>()
         val seenIds = hashSetOf<Long>()
@@ -100,7 +141,7 @@ object MyTagsParser {
             val watched = watchAttrs?.containsKey("checked") == true
             val hidden = hideAttrs?.containsKey("checked") == true
             val colorHex = normalizeHexColor(colorAttrs?.get("value"))
-            val weight = weightAttrs?.get("value")?.trim()?.toIntOrNull()?.coerceIn(-99, 99) ?: 10
+            val weight = weightAttrs?.get("value")?.trim()?.toIntOrNull()?.coerceIn(-99, 99) ?: DEFAULT_MY_TAG_WEIGHT
 
             tags += MyTagRule(
                 tagId = tagId,
@@ -120,7 +161,78 @@ object MyTagsParser {
             tagsetColorHex = tagsetColorHex,
             tagsets = tagsets,
             tags = tags,
+            errorMessage = pageError,
         )
+    }
+
+    /**
+     * 兼容调用入口：对非合法页面仍返回 `null` 交由上层显式报错，绝不把错误页静默降级为空规则。
+     */
+    fun parse(html: String): MyTagsPage =
+        parseStrict(html) ?: throw IllegalStateException("Invalid My Tags HTML response")
+
+    /**
+     * 校验新增标签后的返回页是否属于目标 Tagset 且确实包含刚新增的标签与预期状态。
+     */
+    internal fun verifyAddResult(
+        page: MyTagsPage,
+        expectedTagsetId: Int,
+        tagName: String,
+        expectedWatched: Boolean,
+        expectedHidden: Boolean,
+    ): String? {
+        if (!page.errorMessage.isNullOrBlank()) return page.errorMessage
+        if (expectedTagsetId > 0 && page.tagsetId != expectedTagsetId) {
+            return "Tagset mismatch: expected $expectedTagsetId, got ${page.tagsetId}"
+        }
+        val key = normalizeTagKey(tagName)
+        val added = page.tags.firstOrNull { it.normalizedName == key }
+            ?: return "Tag '$tagName' was not saved on server"
+        if (added.watched != expectedWatched || added.hidden != expectedHidden) {
+            return "Tag '$tagName' flags were not applied on server"
+        }
+        return null
+    }
+
+    /**
+     * 校验删除标签后的返回页是否属于目标 Tagset 且目标 `tagId` 已移除。
+     */
+    internal fun verifyDeleteResult(
+        page: MyTagsPage,
+        expectedTagsetId: Int,
+        deletedTagId: Long,
+    ): String? {
+        if (!page.errorMessage.isNullOrBlank()) return page.errorMessage
+        if (expectedTagsetId > 0 && page.tagsetId != expectedTagsetId) {
+            return "Tagset mismatch: expected $expectedTagsetId, got ${page.tagsetId}"
+        }
+        if (page.tags.any { it.tagId == deletedTagId }) {
+            return "Tag #$deletedTagId was not deleted on server"
+        }
+        return null
+    }
+
+    /**
+     * 校验标签集设置更新后的返回页是否确实生效。
+     */
+    internal fun verifyTagSetUpdateResult(
+        page: MyTagsPage,
+        expectedTagsetId: Int,
+        expectedEnabled: Boolean,
+        expectedColorHex: String?,
+    ): String? {
+        if (!page.errorMessage.isNullOrBlank()) return page.errorMessage
+        if (expectedTagsetId > 0 && page.tagsetId != expectedTagsetId) {
+            return "Tagset mismatch: expected $expectedTagsetId, got ${page.tagsetId}"
+        }
+        if (page.tagsetEnabled != expectedEnabled) {
+            return "Tagset enable state was not applied on server"
+        }
+        val normalizedExpectedColor = normalizeHexColor(expectedColorHex)
+        if (normalizedExpectedColor != null && page.tagsetColorHex != normalizedExpectedColor) {
+            return "Tagset color was not applied on server"
+        }
+        return null
     }
 
     private fun extractTagsets(html: String): List<MyTagSetOption> {
@@ -129,7 +241,7 @@ object MyTagsParser {
             val body = match.groupValues[2]
             if (selectAttrs.contains("tagset", ignoreCase = true) || body.contains("Tagset", ignoreCase = true)) {
                 val options = OptionRegex.findAll(body).mapNotNull { optMatch ->
-                    val attrs = parseAttributes(optMatch.groupValues[1])
+                    val attrs = UConfigFormParser.parseAttributes(optMatch.groupValues[1])
                     val id = attrs["value"]?.toIntOrNull() ?: return@mapNotNull null
                     val label = UConfigFormParser.unescapeHtml(HtmlTagRegex.replace(optMatch.groupValues[2], "")).trim()
                     MyTagSetOption(
@@ -142,19 +254,6 @@ object MyTagsParser {
             }
         }
         return emptyList()
-    }
-
-    private fun parseAttributes(rawAttrs: String): Map<String, String> = buildMap {
-        AttrRegex.findAll(rawAttrs).forEach { match ->
-            val name = match.groupValues[1].lowercase()
-            val value = when {
-                match.groups[2] != null -> match.groupValues[2]
-                match.groups[3] != null -> match.groupValues[3]
-                match.groups[4] != null -> match.groupValues[4]
-                else -> ""
-            }
-            put(name, value)
-        }
     }
 
     fun normalizeHexColor(raw: String?): String? {

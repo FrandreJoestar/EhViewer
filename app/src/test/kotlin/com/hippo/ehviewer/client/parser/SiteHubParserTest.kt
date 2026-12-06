@@ -64,4 +64,79 @@ class SiteHubParserTest {
         assertEquals(1, result.bids.size)
         assertEquals("127 C", result.bids[0].unitPrice)
     }
+
+    @Test
+    fun parseGpExchangeKeepsBidsWhenAskTableHasOnlyHeaders() {
+        val html = """
+            <div>Available: 10,000 Credits | Available: 50 kGP</div>
+            <h3>Sell Orders</h3>
+            <table>
+              <tr><th>Volume</th><th>Unit Price</th></tr>
+            </table>
+            <h3>Buy Orders</h3>
+            <table>
+              <tr><th>Volume</th><th>Unit Price</th></tr>
+              <tr><td>80 kGP</td><td>127 C</td></tr>
+            </table>
+        """.trimIndent()
+
+        val result = SiteHubParser.parseGpExchange(html)
+        assertTrue(result.asks.isEmpty())
+        assertEquals(1, result.bids.size)
+        assertEquals("80 kGP", result.bids[0].volume)
+        assertEquals("127 C", result.bids[0].unitPrice)
+    }
+
+    @Test
+    fun parseGpExchangeKeepsBidsWhenUnlabeledAskTableHasOnlyOrderBookHeaders() {
+        val html = """
+            <table>
+              <tr><th>Volume</th><th>Price</th></tr>
+            </table>
+            <table>
+              <tr><th>Volume</th><th>Price</th></tr>
+              <tr><td>60 kGP</td><td>125 C</td></tr>
+            </table>
+        """.trimIndent()
+
+        val result = SiteHubParser.parseGpExchange(html)
+        assertTrue(result.asks.isEmpty())
+        assertEquals(1, result.bids.size)
+        assertEquals("60 kGP", result.bids[0].volume)
+    }
+
+    @Test
+    fun parseGpExchangeDistinguishesSidesRegardlessOfTableOrderOrEmptyBids() {
+        val reversedHtml = """
+            <div>Bids</div>
+            <table>
+              <tr><td>40 kGP</td><td>120 C</td></tr>
+            </table>
+            <div>Asks</div>
+            <table>
+              <tr><td>90 kGP</td><td>135 C</td></tr>
+            </table>
+        """.trimIndent()
+        val reversed = SiteHubParser.parseGpExchange(reversedHtml)
+        assertEquals(1, reversed.asks.size)
+        assertEquals("90 kGP", reversed.asks[0].volume)
+        assertEquals(1, reversed.bids.size)
+        assertEquals("40 kGP", reversed.bids[0].volume)
+
+        val asksOnlyHtml = """
+            <h3>Asks</h3>
+            <table>
+              <tr><th>Volume</th><th>Unit Price</th></tr>
+              <tr><td>150 kGP</td><td>131 C</td></tr>
+            </table>
+            <h3>Bids</h3>
+            <table>
+              <tr><th>Volume</th><th>Unit Price</th></tr>
+            </table>
+        """.trimIndent()
+        val asksOnly = SiteHubParser.parseGpExchange(asksOnlyHtml)
+        assertEquals(1, asksOnly.asks.size)
+        assertEquals("150 kGP", asksOnly.asks[0].volume)
+        assertTrue(asksOnly.bids.isEmpty())
+    }
 }
