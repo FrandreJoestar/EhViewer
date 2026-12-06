@@ -1051,13 +1051,19 @@ private fun ExperimentalSearchFilterSheet(
                                     )
                                 },
                                 trailingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = stringResource(R.string.delete),
+                                    Box(
                                         modifier = Modifier
-                                            .size(16.dp)
+                                            .size(28.dp)
+                                            .clip(CircleShape)
                                             .clickable { onDeleteHistory(keyword) },
-                                    )
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = stringResource(R.string.delete),
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                 },
                             )
                         }

@@ -51,6 +51,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -653,43 +655,50 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
     val parentGallery = remember(galleryDetail.parent) {
         GalleryDetailUrlParser.parse(galleryDetail.parent, strict = false)
     }
-    if (galleryDetail.newerVersions.isNotEmpty() || parentGallery != null) {
+    fun showParentVersionsPopup() {
+        val directParent = parentGallery ?: return
+        launch {
+            dialog { cont ->
+                Dialog(
+                    onDismissRequest = { cont.cancel() },
+                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                ) {
+                    ParentVersionsFloatingCard(
+                        rootGid = galleryDetail.gid,
+                        initialParentUrl = galleryDetail.parent,
+                        directParent = directParent,
+                        onDismiss = { cont.cancel() },
+                        onSelectGallery = { gid, token ->
+                            cont.cancel()
+                            navigate(gid asDstWith token)
+                        },
+                    )
+                }
+            }
+        }
+    }
+    if (galleryDetail.newerVersions.isNotEmpty()) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (galleryDetail.newerVersions.isNotEmpty()) {
-                AssistChip(
-                    onClick = { launchIO { showNewerVersionDialog() } },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Update,
-                            contentDescription = null,
-                            modifier = Modifier.size(AssistChipDefaults.IconSize),
-                        )
-                    },
-                    label = { Text(text = stringResource(id = R.string.newer_version_available)) },
-                    colors = AssistChipDefaults.assistChipColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        leadingIconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ),
-                )
-            }
-            if (parentGallery != null) {
-                AssistChip(
-                    onClick = { navigate(parentGallery.gid asDstWith parentGallery.token) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Default.Undo,
-                            contentDescription = null,
-                            modifier = Modifier.size(AssistChipDefaults.IconSize),
-                        )
-                    },
-                    label = { Text(text = stringResource(id = R.string.parent_gallery_chip)) },
-                )
-            }
+            AssistChip(
+                onClick = { launchIO { showNewerVersionDialog() } },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Update,
+                        contentDescription = null,
+                        modifier = Modifier.size(AssistChipDefaults.IconSize),
+                    )
+                },
+                label = { Text(text = stringResource(id = R.string.newer_version_available)) },
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    leadingIconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+            )
         }
         Spacer(modifier = Modifier.size(keylineMargin))
     }
@@ -862,6 +871,13 @@ fun BelowHeader(galleryDetail: GalleryDetail, voteTag: VoteTag) {
                 }
             },
         )
+        if (parentGallery != null) {
+            EhIconButton(
+                icon = Icons.AutoMirrored.Default.Undo,
+                text = stringResource(id = R.string.parent_gallery_chip),
+                onClick = ::showParentVersionsPopup,
+            )
+        }
     }
     Spacer(modifier = Modifier.size(keylineMargin))
     fun getAllRatingText(rating: Float, ratingCount: Int): String = string(

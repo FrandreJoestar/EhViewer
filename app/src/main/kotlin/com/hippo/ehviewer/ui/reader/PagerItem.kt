@@ -30,7 +30,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -78,6 +77,7 @@ fun PagerItem(
     contentScale: ContentScale,
     modifier: Modifier = Modifier,
     contentModifier: Modifier = Modifier,
+    playbackControlled: Boolean = false,
     playbackActive: Boolean = false,
     playbackRunning: Boolean = true,
     playbackStay: Boolean = false,
@@ -146,16 +146,29 @@ fun PagerItem(
                 val currentOnAnimationStart by rememberUpdatedState(onAnimationStart)
                 // 支持 Android 9+ AnimatedImageDrawable 及 Android 8 MovieDrawable，并在 IO 线程异步解码 Movie。
                 val isGifDrawable = drawable is Animatable && drawable !is AnimatedWebPDrawable && drawable !is SpeedGifDrawable
-                val speedGif by produceState<SpeedGifDrawable?>(null, image, playbackActive, drawable) {
-                    value = if (playbackActive && isGifDrawable) {
-                        image.createGifMovie()?.let(::SpeedGifDrawable)
-                    } else {
-                        null
+                val needsSpeedGif = playbackActive && isGifDrawable
+                // 用带 key 的 remember 同步切入 Loading，消除 produceState 切页首帧沿用旧状态导致原生 GIF 抢跑的窗口。
+                val gifPreparationState = remember(image, needsSpeedGif, drawable) {
+                    mutableStateOf<GifPlaybackPreparation>(
+                        if (needsSpeedGif) GifPlaybackPreparation.Loading else GifPlaybackPreparation.NotNeeded,
+                    )
+                }
+                LaunchedEffect(image, needsSpeedGif, drawable) {
+                    if (needsSpeedGif) {
+                        gifPreparationState.value = GifPlaybackPreparation.Ready(
+                            image.createGifMovie()?.let(::SpeedGifDrawable),
+                        )
                     }
                 }
+                val gifPreparation = gifPreparationState.value
+                val speedGif = (gifPreparation as? GifPlaybackPreparation.Ready)?.speedGif
                 val displayDrawable = speedGif ?: drawable
-                val displayPainter = remember(speedGif, painter) {
-                    speedGif?.let { DrawablePainter(it) } ?: painter
+                val displayPainter = remember(displayDrawable, playbackControlled, speedGif, painter) {
+                    when {
+                        playbackControlled && displayDrawable is Animatable -> ControlledDrawablePainter(displayDrawable)
+                        speedGif != null -> DrawablePainter(speedGif)
+                        else -> painter
+                    }
                 }
                 // Apply a speed change live instead of restarting the animation sequence.
                 LaunchedEffect(displayDrawable, playbackSpeed) {
@@ -165,28 +178,59 @@ fun PagerItem(
                         else -> Unit
                     }
                 }
-                LaunchedEffect(displayDrawable, playbackActive, playbackRunning, playbackStay, playbackKey) {
+                LaunchedEffect(
+                    displayDrawable,
+                    playbackControlled,
+                    playbackActive,
+                    playbackRunning,
+                    playbackStay,
+                    playbackKey,
+                    gifPreparation,
+                ) {
                     val animatable = displayDrawable as? Animatable ?: return@LaunchedEffect
-                    if (!playbackActive) {
-                        // 从动图模式切回普通阅读器时，恢复默认循环配置，防止缓存复用的动图只播一遍就卡死。
-                        when {
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && displayDrawable is AnimatedImageDrawable -> {
-                                displayDrawable.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                            }
-                            displayDrawable is AnimatedWebPDrawable -> {
-                                displayDrawable.playOnce = false
-                                displayDrawable.loopForever = false
-                                displayDrawable.onAnimationEnd = null
-                                if (displayDrawable.isCompleted) {
-                                    displayDrawable.restart()
+                    when (
+                        resolveAnimatedPlaybackAction(
+                            playbackControlled = playbackControlled,
+                            playbackActive = playbackActive,
+                            playbackRunning = playbackRunning,
+                            gifPreparation = gifPreparation,
+                        )
+                    ) {
+                        AnimatedPlaybackAction.RESTORE_DEFAULT_LOOP -> {
+                            // 从动图模式切回普通阅读器时，恢复默认循环配置，防止缓存复用的动图只播一遍就卡死。
+                            when {
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && displayDrawable is AnimatedImageDrawable -> {
+                                    displayDrawable.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                                }
+                                displayDrawable is AnimatedWebPDrawable -> {
+                                    displayDrawable.playOnce = false
+                                    displayDrawable.loopForever = false
+                                    displayDrawable.onAnimationEnd = null
+                                    if (displayDrawable.isCompleted) {
+                                        displayDrawable.restart()
+                                    }
                                 }
                             }
+                            return@LaunchedEffect
                         }
-                        return@LaunchedEffect
-                    }
-                    if (!playbackRunning) {
-                        animatable.stop()
-                        return@LaunchedEffect
+                        AnimatedPlaybackAction.HOLD_STOPPED -> {
+                            // 动图模式下未落定、暂停、切后台或 GIF 正在准备时，仅保持首帧静止，禁止后台重启。
+                            when (displayDrawable) {
+                                is AnimatedWebPDrawable -> {
+                                    displayDrawable.onAnimationEnd = null
+                                    displayDrawable.playOnce = false
+                                    displayDrawable.loopForever = false
+                                    displayDrawable.stop()
+                                }
+                                is SpeedGifDrawable -> {
+                                    displayDrawable.onAnimationEnd = null
+                                    displayDrawable.stop()
+                                }
+                                else -> animatable.stop()
+                            }
+                            return@LaunchedEffect
+                        }
+                        AnimatedPlaybackAction.START_CONTROLLED -> Unit
                     }
                     when {
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && displayDrawable is AnimatedImageDrawable -> {
@@ -278,10 +322,10 @@ fun PagerItem(
                     postColorMatrix = postColorMatrix,
                 )
                 Image(
-                    // DrawablePainter <: RememberObserver
-                    painter = remember(displayPainter) { displayPainter },
+                    // displayPainter 已通过 remember 纳入组合生命周期，直接传入避免双次 onRemembered。
+                    painter = displayPainter,
                     contentDescription = null,
-                    modifier = Modifier.thenIf(displayDrawable is Animatable) {
+                    modifier = Modifier.thenIf(displayDrawable is Animatable && !playbackControlled) {
                         onVisibilityChanged(minDurationMs = 33, minFractionVisible = 0.5f) {
                             displayDrawable!!.setVisible(it, false)
                         }

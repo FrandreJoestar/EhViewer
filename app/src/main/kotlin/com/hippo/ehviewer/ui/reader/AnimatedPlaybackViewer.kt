@@ -15,6 +15,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,9 +61,12 @@ fun AnimatedPlaybackViewer(
     val cacheAhead = preloadCount.coerceIn(1, MAX_ANIMATED_PRELOAD)
     var currentIndex by remember(pageLoader) { mutableIntStateOf(pageLoader.startPage) }
     var ready by remember(pageLoader) { mutableStateOf(false) }
+    var lifecycleResumed by remember { mutableStateOf(true) }
     var playbackGeneration by remember(pageLoader) { mutableIntStateOf(0) }
     val advancing = remember(pageLoader) { mutableStateOf(false) }
     var advanceJob by remember(pageLoader) { mutableStateOf<Job?>(null) }
+    val startedPages = remember(pageLoader) { mutableSetOf<Int>() }
+    val completedPages = remember(pageLoader) { mutableSetOf<Int>() }
     val scope = rememberCoroutineScope()
     val autoPageTurn by Settings.autoPageTurn.collectAsState()
     val autoPageTurnInterval by Settings.autoPageTurnInterval.collectAsState()
@@ -71,6 +75,31 @@ fun AnimatedPlaybackViewer(
         SinglePageSnapLayoutInfoProvider(SnapLayoutInfoProvider(lazyListState, SnapPosition.Start))
     }
     val snapFlingBehavior = rememberSnapFlingBehavior(snapLayoutInfoProvider = snapLayoutInfoProvider)
+
+    LifecycleResumeEffect(Unit) {
+        lifecycleResumed = true
+        onPauseOrDispose { lifecycleResumed = false }
+    }
+
+    // 同步追踪当前应激活播放的页集合：滑动时一露头即播，松手落定瞬间切到 dominantIndex 避免 1 帧闪烁重播。
+    val activePlaybackPages by remember(lazyListState, pageLoader) {
+        derivedStateOf {
+            val visiblePairs = lazyListState.layoutInfo.visibleItemHeights()
+            val dominant = resolveDominantVisiblePageIndex(visiblePairs, currentIndex)
+            resolveActivePlaybackPages(
+                currentIndex = currentIndex,
+                dominantIndex = dominant,
+                isScrolling = lazyListState.isScrollInProgress,
+                visibleItems = visiblePairs,
+            )
+        }
+    }
+
+    // 离开活跃集的页立即清理起播/播完标记，确保下次再滑入时干净地从第 1 帧开播。
+    LaunchedEffect(activePlaybackPages) {
+        startedPages.retainAll(activePlaybackPages)
+        completedPages.retainAll(activePlaybackPages)
+    }
 
     // 仅订阅当前展示页的状态，避免在大画廊里创建上百/上千个顶层协程监听触发全树高频重组。
     val currentStatus = pageLoader.pages.getOrNull(currentIndex)?.statusObserved
@@ -85,6 +114,7 @@ fun AnimatedPlaybackViewer(
                 advancing.value = false
             }
         }
+        var wasScrolling = false
         snapshotFlow {
             Triple(
                 lazyListState.layoutInfo.dominantVisibleItemIndex(currentIndex),
@@ -94,20 +124,37 @@ fun AnimatedPlaybackViewer(
         }.collect { (index, scrolling, offset) ->
             // Automatic advance already targets the next page; do not restart its animation.
             if (advancing.value) return@collect
-            if (!scrolling) {
-                if (offset != 0 || lazyListState.firstVisibleItemIndex != index) {
-                    advancing.value = true
-                    try {
-                        lazyListState.scrollToItem(index)
-                    } finally {
-                        advancing.value = false
-                    }
+            if (scrolling) {
+                wasScrolling = true
+                // 用户一旦接管手动滑动，立即取消挂起的自动翻页任务，防止抢夺手势。
+                advanceJob?.cancel()
+                return@collect
+            }
+            if (offset != 0 || lazyListState.firstVisibleItemIndex != index) {
+                advancing.value = true
+                try {
+                    lazyListState.scrollToItem(index)
+                } finally {
+                    advancing.value = false
                 }
-                if (index != currentIndex) {
-                    advanceJob?.cancel()
-                    currentIndex = index
-                    playbackGeneration++
-                }
+            }
+            val settledAfterDrag = wasScrolling
+            wasScrolling = false
+            val decision = resolveScrollSettleDecision(
+                previousIndex = currentIndex,
+                settledIndex = index,
+                settledAfterDrag = settledAfterDrag,
+                alreadyStarted = index in startedPages,
+                alreadyCompleted = index in completedPages,
+            )
+            if (decision.updateCurrentIndex) {
+                advanceJob?.cancel()
+                currentIndex = index
+            }
+            if (decision.restartPlayback) {
+                startedPages.remove(index)
+                completedPages.remove(index)
+                playbackGeneration++
             }
         }
     }
@@ -129,10 +176,10 @@ fun AnimatedPlaybackViewer(
         }
     }
 
-    // 仅在真正切页或手动重播时重置 playbackStarted 并取消旧页自动续跳，避免调整预加载数时清零导致切页卡死。
+    // 仅在真正切页或手动重播时同步 playbackStarted；若新页在滑入阶段已无缝开播，则保留其已起播状态。
     LaunchedEffect(pageLoader, currentIndex, playbackGeneration) {
         advanceJob?.cancel()
-        AnimatedPlaybackSession.playbackStarted = false
+        AnimatedPlaybackSession.playbackStarted = currentIndex in startedPages
     }
 
     LaunchedEffect(pageLoader, currentIndex, cacheAhead) {
@@ -249,20 +296,30 @@ fun AnimatedPlaybackViewer(
                     modifier = Modifier.fillMaxWidth().fillParentMaxHeight(),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val isPageActive = page.index in activePlaybackPages
                     PagerItem(
                         page = page,
                         pageLoader = pageLoader,
                         contentScale = ContentScale.Fit,
-                        playbackActive = page.index == currentIndex,
-                        playbackRunning = ready,
+                        playbackControlled = true,
+                        playbackActive = isPageActive,
+                        playbackRunning = lifecycleResumed && (ready || page.index != currentIndex),
                         playbackStay = false,
                         playbackKey = playbackGeneration,
                         playbackSpeed = speed,
                         onAnimationStart = {
-                            if (page.index == currentIndex) AnimatedPlaybackSession.playbackStarted = true
+                            startedPages.add(page.index)
+                            completedPages.remove(page.index)
+                            if (page.index == currentIndex) {
+                                AnimatedPlaybackSession.playbackStarted = true
+                            }
                         },
                         onAnimationEnd = {
-                            if (page.index == currentIndex && AnimatedPlaybackSession.playbackStarted) {
+                            completedPages.add(page.index)
+                            if (!lazyListState.isScrollInProgress &&
+                                page.index == currentIndex &&
+                                (page.index in startedPages || AnimatedPlaybackSession.playbackStarted)
+                            ) {
                                 advance(page.index)
                             }
                         },
@@ -293,6 +350,61 @@ internal class SinglePageSnapLayoutInfoProvider(
 }
 
 /**
+ * 计算当前应当处于播放激活态的页索引集合：
+ * - 静止时仅激活当前主视口页 [dominantIndex]，确保松手落定瞬间无 1 帧闪烁；
+ * - 手动滑动期间同时保持 [currentIndex] 与已进入视口的相邻页激活，实现“一拉即播”且松手无缝续播不重播。
+ */
+internal fun resolveActivePlaybackPages(
+    currentIndex: Int,
+    dominantIndex: Int,
+    isScrolling: Boolean,
+    visibleItems: List<Pair<Int, Int>>,
+): Set<Int> {
+    if (!isScrolling) return setOf(dominantIndex)
+    val active = LinkedHashSet<Int>(3)
+    active.add(currentIndex)
+    for ((index, visiblePx) in visibleItems) {
+        if (visiblePx > 0 && kotlin.math.abs(index - currentIndex) <= 1) {
+            active.add(index)
+        }
+    }
+    return active
+}
+
+/**
+ * 手动滑动停稳落定时的状态转移决策。
+ */
+internal data class ScrollSettleDecision(
+    val updateCurrentIndex: Boolean,
+    val restartPlayback: Boolean,
+)
+
+/**
+ * 计算手动滑动停稳后的页码更新与是否需要重播：
+ * - 切到新页且该页在滑入阶段未播完时：仅切换主控页，**不重播**（无缝续播）；
+ * - 切到新页但在拖动中途已播完（如极短动图）：触发一次重播，避免停在末帧不翻页；
+ * - 拉到一半反悔回弹回原页：若原页已播完或未起播则立即重播，仍在播放中则无缝续播。
+ */
+internal fun resolveScrollSettleDecision(
+    previousIndex: Int,
+    settledIndex: Int,
+    settledAfterDrag: Boolean,
+    alreadyStarted: Boolean,
+    alreadyCompleted: Boolean,
+): ScrollSettleDecision {
+    if (settledIndex != previousIndex) {
+        return ScrollSettleDecision(
+            updateCurrentIndex = true,
+            restartPlayback = alreadyCompleted,
+        )
+    }
+    return ScrollSettleDecision(
+        updateCurrentIndex = false,
+        restartPlayback = settledAfterDrag && (alreadyCompleted || !alreadyStarted),
+    )
+}
+
+/**
  * 从当前可见项的像素占比中挑选显示面积最大的页索引，列表为空时回退至 [fallbackIndex]。
  */
 internal fun resolveDominantVisiblePageIndex(
@@ -301,17 +413,25 @@ internal fun resolveDominantVisiblePageIndex(
 ): Int = visibleItems.maxByOrNull { (_, visiblePx) -> visiblePx }?.first ?: fallbackIndex
 
 /**
- * 计算当前列表视口内占据像素高度最多的一页索引。
+ * 计算当前列表视口内各可见页对应的可见像素高度。
  */
-internal fun LazyListLayoutInfo.dominantVisibleItemIndex(fallback: Int): Int {
-    if (visibleItemsInfo.isEmpty()) return fallback
+internal fun LazyListLayoutInfo.visibleItemHeights(): List<Pair<Int, Int>> {
+    if (visibleItemsInfo.isEmpty()) return emptyList()
     val start = viewportStartOffset
     val end = viewportEndOffset
-    val pairs = visibleItemsInfo.map { item ->
+    return visibleItemsInfo.map { item ->
         val itemStart = item.offset
         val itemEnd = item.offset + item.size
         val visiblePx = (minOf(itemEnd, end) - maxOf(itemStart, start)).coerceAtLeast(0)
         item.index to visiblePx
     }
+}
+
+/**
+ * 计算当前列表视口内占据像素高度最多的一页索引。
+ */
+internal fun LazyListLayoutInfo.dominantVisibleItemIndex(fallback: Int): Int {
+    val pairs = visibleItemHeights()
+    if (pairs.isEmpty()) return fallback
     return resolveDominantVisiblePageIndex(pairs, fallback)
 }

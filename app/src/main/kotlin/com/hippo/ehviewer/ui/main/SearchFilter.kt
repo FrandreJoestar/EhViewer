@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -60,6 +61,26 @@ private val categoryTable = [
     EhUtils.MISC to R.string.misc,
 ]
 
+/**
+ * 判断当前分类掩码是否已选中全部 10 个分类。
+ */
+internal fun isAllSearchCategoriesSelected(category: Int): Boolean =
+    category != EhUtils.NONE && (category and EhUtils.ALL_CATEGORY) == EhUtils.ALL_CATEGORY
+
+/**
+ * 在“全选”与“清空”之间一键切换分类掩码。
+ */
+internal fun toggleAllSearchCategories(category: Int): Int =
+    if (isAllSearchCategoriesSelected(category)) 0 else EhUtils.ALL_CATEGORY
+
+/**
+ * 切换单个分类位，安全屏蔽首页默认占位值 [EhUtils.NONE]。
+ */
+internal fun toggleSearchCategory(category: Int, bit: Int): Int {
+    val base = if (category == EhUtils.NONE) 0 else category
+    return base xor bit
+}
+
 @Composable
 context(_: DialogState, _: CoroutineScope, _: Context)
 fun SearchFilter(
@@ -72,7 +93,8 @@ fun SearchFilter(
     onAdvancedOptionChange: (AdvancedSearchOption) -> Unit,
 ) = Column(modifier) {
     val animateItems by Settings.animateItems.collectAsState()
-    fun isCategoryChecked(bit: Int) = category and bit != 0
+    val isAllSelected = isAllSearchCategoriesSelected(category)
+    fun isCategoryChecked(bit: Int) = category != EhUtils.NONE && (category and bit) != 0
     val categories = remember(category) { categoryTable.sortedBy { !isCategoryChecked(it.first) } }
     LazyRow(
         contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 16.dp),
@@ -81,10 +103,26 @@ fun SearchFilter(
         // Workaround for the first item's animation
         // https://github.com/Calvin-LL/Reorderable/issues/4#issuecomment-1853131769
         item {}
+        item(key = "toggle_all_categories") {
+            AssistChip(
+                onClick = { onCategoryChange(toggleAllSearchCategories(category)) },
+                label = {
+                    Text(
+                        text = stringResource(
+                            id = if (isAllSelected) {
+                                R.string.search_filter_clear_all
+                            } else {
+                                R.string.search_filter_select_all
+                            },
+                        ),
+                    )
+                },
+            )
+        }
         items(categories, { it.first }) {
             FilterChip(
                 selected = isCategoryChecked(it.first),
-                onClick = { onCategoryChange(category xor it.first) },
+                onClick = { onCategoryChange(toggleSearchCategory(category, it.first)) },
                 label = { Text(text = stringResource(id = it.second)) },
                 modifier = Modifier.thenIf(animateItems) { animateItem() },
             )

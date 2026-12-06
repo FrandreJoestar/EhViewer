@@ -47,6 +47,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Delete
@@ -850,11 +851,22 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                     .padding(bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val labelChipSelected = filterState.label != ""
+                val labelChipText = when (val currentLabel = filterState.label) {
+                    "" -> stringResource(R.string.download_labels)
+                    null -> emptyLabelName
+                    else -> if (filterMode == DownloadsFilterMode.ARTIST) getTranslation(currentLabel) else currentLabel
+                }
                 FilterChip(
-                    selected = filterState.label != null,
+                    selected = labelChipSelected,
                     onClick = { launch { sideSheetState.open() } },
-                    label = {
-                        Text(text = filterState.label ?: stringResource(R.string.download_labels))
+                    label = { Text(text = labelChipText) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Default.Label,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
                     },
                 )
                 FilterChip(
@@ -1382,9 +1394,9 @@ private fun DuplicateGalleryBannerCard(
                 Text(
                     text = stringResource(
                         R.string.download_duplicate_banner_summary,
-                        primaryOld.gid,
+                        formatDuplicateVersionTag(primaryOld),
                         primaryOld.pages,
-                        firstGroup.newest.gid,
+                        formatDuplicateVersionTag(firstGroup.newest),
                         firstGroup.newest.pages,
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1407,5 +1419,8 @@ private fun DuplicateGalleryBannerCard(
         }
     }
 }
+
+private fun formatDuplicateVersionTag(info: DownloadInfo): String =
+    info.posted?.trim()?.take(10)?.takeIf { it.isNotEmpty() } ?: "#${info.gid}"
 
 private const val LABEL_PREFIX = "label:"

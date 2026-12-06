@@ -15,13 +15,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import com.ehviewer.core.i18n.R
 import kotlinx.coroutines.launch
 
 private val tabs = intArrayOf(
     R.string.pref_category_reading_mode,
     R.string.pref_category_general,
-    R.string.custom_filter,
+    R.string.reader_filter_and_enhance,
 )
 
 @Composable
@@ -41,7 +42,13 @@ fun SettingsPager(isWebtoon: Boolean, modifier: Modifier = Modifier, onPageSelec
             Tab(
                 selected = pagerState.currentPage == index,
                 onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                text = { Text(text = stringResource(id = res)) },
+                text = {
+                    Text(
+                        text = stringResource(id = res),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 unselectedContentColor = MaterialTheme.colorScheme.onSurface,
             )
         }

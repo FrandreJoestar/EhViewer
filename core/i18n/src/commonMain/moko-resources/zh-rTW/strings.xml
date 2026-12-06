@@ -661,7 +661,7 @@
     <string name="color_filter_preset_soft_dim">柔和暗灰</string>
     <string name="color_filter_preset_reset">重設</string>
     <string name="download_duplicate_banner_title">發現 %1$d 組同名新舊版本畫廊</string>
-    <string name="download_duplicate_banner_summary">舊版 #%1$d（%2$dP） → 新版 #%3$d（%4$dP）</string>
+    <string name="download_duplicate_banner_summary">舊版 %1$s（%2$dP） → 新版 %3$s（%4$dP）</string>
     <string name="download_duplicate_action_handle">處理</string>
     <string name="download_duplicate_action_ignore">忽略</string>
     <string name="download_duplicate_dialog_title">處理同名新舊版本畫廊</string>
@@ -828,6 +828,12 @@
     <string name="site_hub_exchange_asks">賣單盤口（Asks）</string>
     <string name="site_hub_exchange_bids">買單盤口（Bids）</string>
     <string name="me_site_tools">原站廣場與資訊</string>
+    <string name="reader_filter_and_enhance">濾鏡與畫質</string>
+    <string name="parent_versions_sheet_title">歷史舊版本</string>
+    <string name="parent_versions_loading_more">正在尋找更早版本…</string>
+    <string name="parent_versions_generation_direct">上一版</string>
+    <string name="parent_versions_generation_older">更早第 %1$d 版</string>
+    <string name="parent_versions_load_failed">無法載入更早版本</string>
     <!-- Tachiyomi Reader End-->
 </resources>
 

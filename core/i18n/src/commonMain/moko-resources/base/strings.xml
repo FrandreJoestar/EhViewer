@@ -701,7 +701,7 @@
     <string name="color_filter_preset_soft_dim">Soft dim</string>
     <string name="color_filter_preset_reset">Reset</string>
     <string name="download_duplicate_banner_title">Found %1$d duplicate version group(s)</string>
-    <string name="download_duplicate_banner_summary">Old #%1$d (%2$dP) → New #%3$d (%4$dP)</string>
+    <string name="download_duplicate_banner_summary">Old %1$s (%2$dP) → New %3$s (%4$dP)</string>
     <string name="download_duplicate_action_handle">Resolve</string>
     <string name="download_duplicate_action_ignore">Ignore</string>
     <string name="download_duplicate_dialog_title">Resolve duplicate gallery versions</string>
@@ -868,5 +868,11 @@
     <string name="site_hub_exchange_asks">Sell Orders (Asks)</string>
     <string name="site_hub_exchange_bids">Buy Orders (Bids)</string>
     <string name="me_site_tools">Site Tools</string>
+    <string name="reader_filter_and_enhance">Filter &amp; Enhance</string>
+    <string name="parent_versions_sheet_title">Older versions</string>
+    <string name="parent_versions_loading_more">Checking for earlier versions…</string>
+    <string name="parent_versions_generation_direct">Previous</string>
+    <string name="parent_versions_generation_older">Older #%1$d</string>
+    <string name="parent_versions_load_failed">Failed to load earlier version</string>
     <!-- Tachiyomi Reader End-->
 </resources>

@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -67,6 +70,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -330,7 +335,6 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
                                             }
                                             IconButton(
                                                 onClick = { launchIO { refreshImageLimits() } },
-                                                modifier = Modifier.size(32.dp),
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Refresh,
@@ -427,43 +431,63 @@ fun AnimatedVisibilityScope.ExperimentalMeScreen(
             }
         }
         if (recentReading.isNotEmpty()) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(end = 4.dp),
-            ) {
-                items(recentReading, key = { it.galleryInfo.gid }) { item ->
-                    val info = item.galleryInfo
-                    Column(
-                        modifier = Modifier
-                            .width(92.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { navToReader(info, item.pageIndex) },
-                    ) {
+            val shelfListState = rememberLazyListState()
+            val edgeFadeColor = MaterialTheme.colorScheme.background
+            Box(modifier = Modifier.fillMaxWidth()) {
+                LazyRow(
+                    state = shelfListState,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(end = 12.dp),
+                ) {
+                    items(recentReading, key = { it.galleryInfo.gid }) { item ->
+                        val info = item.galleryInfo
+                        Column(
+                            modifier = Modifier
+                                .width(92.dp)
+                                .clickable { navToReader(info, item.pageIndex) },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(0.68f)
+                                    .clip(RoundedCornerShape(12.dp)),
+                            ) {
+                                AsyncImage(
+                                    model = requestOf(info),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                if (item.pageIndex > 0) {
+                                    LinearProgressIndicator(
+                                        progress = { ((item.pageIndex + 1).toFloat() / item.totalPages).coerceIn(0f, 1f) },
+                                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = remember(info) { EhUtils.getSuitableTitle(info) },
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                            )
+                        }
+                    }
+                }
+                if (shelfListState.canScrollForward) {
+                    Box(modifier = Modifier.matchParentSize()) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(0.68f)
-                                .clip(RoundedCornerShape(12.dp)),
-                        ) {
-                            AsyncImage(
-                                model = requestOf(info),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            if (item.pageIndex > 0) {
-                                LinearProgressIndicator(
-                                    progress = { ((item.pageIndex + 1).toFloat() / item.totalPages).coerceIn(0f, 1f) },
-                                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = remember(info) { EhUtils.getSuitableTitle(info) },
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .width(24.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(Color.Transparent, edgeFadeColor),
+                                    ),
+                                ),
                         )
                     }
                 }
