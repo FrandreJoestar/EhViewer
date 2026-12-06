@@ -172,4 +172,21 @@ class GalleryUpdateHelperTest {
             assertEquals(1024L, total)
         }
     }
+
+    @Test
+    fun skipZipEntryWithinLimitAbortsWithoutDrainingOversizedPayload() {
+        val baos = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(baos).use { zos ->
+            zos.putNextEntry(java.util.zip.ZipEntry("ignored_huge.bin"))
+            zos.write(ByteArray(16 * 1024) { 0x5A })
+            zos.closeEntry()
+        }
+        java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(baos.toByteArray())).use { zis ->
+            val entry = zis.nextEntry
+            assertEquals("ignored_huge.bin", entry?.name)
+            // 超出跳过预算时返回 null，调用方立即终止并关闭流而不再调用 closeEntry()
+            val skipped = skipZipEntryWithinLimit(zis, ByteArray(1024), maxSkipBytes = 2048L)
+            assertEquals(null, skipped)
+        }
+    }
 }

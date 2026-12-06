@@ -775,8 +775,8 @@ object LocalGalleryScanner {
                     staleGids += info.gid
                     continue
                 }
-                // 仅在具备全盘读取权限时检查是否属于旧误扫的非画廊普通压缩包，防止无权限打开导致误删
-                if (!onlyConfiguredDownloadDir && hasAllFilesAccess && !isReadableArchivePath(rawDir.toPath())) {
+                // 仅在明确成功读取压缩包且确认不是有效画廊压缩包时才清理陈旧记录；暂时不可读绝不误删
+                if (!onlyConfiguredDownloadDir && hasAllFilesAccess && shouldPruneArchiveRecord(probeArchive(rawDir.toPath()))) {
                     staleGids += info.gid
                     continue
                 }
@@ -1043,10 +1043,15 @@ object LocalGalleryScanner {
     private fun isArchiveFile(path: Path): Boolean = path.name.substringAfterLast('.', "").lowercase() in ARCHIVE_EXTENSIONS
 
     /** 仅当压缩包内部通过画廊结构校验（排除软件/文档等普通 zip）时才允许导入。 */
-    private fun isReadableArchivePath(path: Path): Boolean = countArchivePages(path) > 0
+    private fun isReadableArchivePath(path: Path): Boolean = probeArchive(path) is ArchiveProbeResult.Valid
 
-    /** 统计合格画廊压缩包内的图片数量，不解压不复制原始压缩包；不合格则返回 0。 */
-    private fun countArchivePages(path: Path): Int = runCatching {
+    /**
+     * 探测压缩包结构，严格区分三态：
+     * - `Valid(pageCount)`：成功读取且为有效画廊压缩包；
+     * - `InvalidGallery`：成功读取目录，明确确认不是画廊压缩包或 0 张有效图；
+     * - `Unreadable`：权限缺失、文件句柄忙或 I/O 异常等暂时不可读状态（绝不据此误移除记录）。
+     */
+    private fun probeArchive(path: Path): ArchiveProbeResult = runCatching {
         val entryNames = if (path.toString().startsWith("/")) {
             ZipFile(path.toString()).use { zip ->
                 val list = mutableListOf<String>()
@@ -1070,9 +1075,20 @@ object LocalGalleryScanner {
                 }
             }
         }
-        if (!isValidGalleryArchiveEntries(path.name, entryNames)) return@runCatching 0
-        entryNames.count(::isArchiveImageEntry)
-    }.getOrDefault(0)
+        if (!isValidGalleryArchiveEntries(path.name, entryNames)) {
+            return@runCatching ArchiveProbeResult.InvalidGallery
+        }
+        val imageCount = entryNames.count(::isArchiveImageEntry)
+        if (imageCount > 0) ArchiveProbeResult.Valid(imageCount) else ArchiveProbeResult.InvalidGallery
+    }.getOrElse {
+        ArchiveProbeResult.Unreadable
+    }
+
+    /** 统计合格画廊压缩包内的图片数量，不解压不复制原始压缩包；不合格或不可读返回 0。 */
+    private fun countArchivePages(path: Path): Int = when (val probed = probeArchive(path)) {
+        is ArchiveProbeResult.Valid -> probed.pageCount
+        ArchiveProbeResult.InvalidGallery, ArchiveProbeResult.Unreadable -> 0
+    }
 
     /**
      * 为非 E-Hentai 元数据归档生成稳定的 64 位负数 GID（基于规范化完整路径 SHA-256），
@@ -1647,6 +1663,15 @@ internal fun resolveImportTarget(
  * 判断外部物理路径缺失时是否允许从数据库清理该本地条目。
  * 当处于“仅扫下载目录”模式、未授予所有文件访问权限、或外置存储卷未挂载时，严禁因 `File.exists()` 返回 false 而误删记录。
  */
+internal sealed interface ArchiveProbeResult {
+    data class Valid(val pageCount: Int) : ArchiveProbeResult
+    data object InvalidGallery : ArchiveProbeResult
+    data object Unreadable : ArchiveProbeResult
+}
+
+internal fun shouldPruneArchiveRecord(result: ArchiveProbeResult): Boolean =
+    result is ArchiveProbeResult.InvalidGallery
+
 internal fun shouldPruneMissingExternalLocalEntry(
     onlyConfiguredDownloadDir: Boolean,
     hasAllFilesAccess: Boolean,

@@ -96,4 +96,33 @@ class SpiderInfoTest {
         assertTrue(shouldRequestOriginalImage(isDownloadMode = false, readOriginImage = true, downloadOriginImage = false, forceOriginal = false))
         assertFalse(shouldRequestOriginalImage(isDownloadMode = true, readOriginImage = true, downloadOriginImage = false, forceOriginal = false))
     }
+
+    @Test
+    fun shouldCleanUpAfterArchiveRequiresExplicitCommit() {
+        // 即使磁盘上残留了非空 CBZ 残档，只要本次归档未明确提交成功就绝不清理散图
+        assertFalse(
+            shouldCleanUpAfterArchive(
+                saveAsCbz = true,
+                archiveCommitted = false,
+                archiveExists = true,
+                archiveSize = 4096L,
+            ),
+        )
+        assertFalse(
+            shouldCleanUpAfterArchive(
+                saveAsCbz = true,
+                archiveCommitted = true,
+                archiveExists = true,
+                archiveSize = 0L,
+            ),
+        )
+        assertTrue(
+            shouldCleanUpAfterArchive(
+                saveAsCbz = true,
+                archiveCommitted = true,
+                archiveExists = true,
+                archiveSize = 4096L,
+            ),
+        )
+    }
 }

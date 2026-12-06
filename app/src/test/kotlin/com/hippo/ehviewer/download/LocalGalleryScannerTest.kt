@@ -448,4 +448,11 @@ class LocalGalleryScannerTest {
             ),
         )
     }
+
+    @Test
+    fun shouldPruneArchiveRecordNeverDeletesTemporarilyUnreadableArchives() {
+        assertFalse(shouldPruneArchiveRecord(ArchiveProbeResult.Valid(12)))
+        assertFalse(shouldPruneArchiveRecord(ArchiveProbeResult.Unreadable))
+        assertTrue(shouldPruneArchiveRecord(ArchiveProbeResult.InvalidGallery))
+    }
 }

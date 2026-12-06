@@ -31,7 +31,9 @@ import com.hippo.ehviewer.spider.write
 import com.hippo.ehviewer.util.FileUtils
 import com.hippo.ehviewer.util.displayString
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -552,14 +554,14 @@ internal const val MAX_REUSE_ARCHIVE_ENTRY_BYTES = 64L * 1024L * 1024L
 internal const val MAX_REUSE_ARCHIVE_TOTAL_BYTES = 512L * 1024L * 1024L
 
 internal inline fun copyZipEntryWithinLimit(
-    zip: ZipInputStream,
+    input: InputStream,
     buffer: ByteArray,
     maxEntryBytes: Long = MAX_REUSE_ARCHIVE_ENTRY_BYTES,
     onChunk: (ByteArray, Int) -> Unit,
 ): Long? {
     var writtenBytes = 0L
     while (true) {
-        val read = zip.read(buffer)
+        val read = input.read(buffer)
         if (read <= 0) break
         if (writtenBytes + read > maxEntryBytes) {
             return null
@@ -570,6 +572,27 @@ internal inline fun copyZipEntryWithinLimit(
     return writtenBytes.takeIf { it > 0L }
 }
 
+/**
+ * 以严格字节预算跳过 ZipInputStream 当前未匹配条目，避免调用 `closeEntry()` 无上限解压 ZIP 炸弹。
+ * 超出预算时返回 `null`，调用方应立即中断并关闭流而非调用 `closeEntry()`。
+ */
+internal fun skipZipEntryWithinLimit(
+    input: InputStream,
+    buffer: ByteArray,
+    maxSkipBytes: Long,
+): Long? {
+    var skipped = 0L
+    while (true) {
+        val read = input.read(buffer)
+        if (read <= 0) break
+        skipped += read
+        if (skipped > maxSkipBytes) {
+            return null
+        }
+    }
+    return skipped
+}
+
 private fun extractMatchingFromArchive(
     archiveFile: Path,
     neededOldToNew: Map<Int, List<Int>>,
@@ -577,46 +600,109 @@ private fun extractMatchingFromArchive(
     reusedTargets: MutableSet<Int>,
 ) {
     runCatching {
-        archiveFile.read {
-            ZipInputStream(asInputStream()).use { zip ->
-                val buffer = ByteArray(16 * 1024)
-                var totalExtractedBytes = 0L
-                while (totalExtractedBytes < MAX_REUSE_ARCHIVE_TOTAL_BYTES) {
-                    val entry = zip.nextEntry ?: break
-                    if (!entry.isDirectory) {
-                        val oldIndex = extractIndexFromEntryName(entry.name)
-                        val newIndices = if (oldIndex != null) neededOldToNew[oldIndex] else null
-                        if (!newIndices.isNullOrEmpty()) {
-                            val ext = FileUtils.getExtensionFromFilename(entry.name)?.takeIf { it.isNotBlank() } ?: "jpg"
-                            val firstTarget = targetDir.resolve(perFilename(newIndices[0], ext))
-                            val staging = targetDir.resolve("${firstTarget.name}.copy.tmp")
-                            staging.delete()
-                            val remainingTotal = (MAX_REUSE_ARCHIVE_TOTAL_BYTES - totalExtractedBytes)
-                                .coerceAtMost(MAX_REUSE_ARCHIVE_ENTRY_BYTES)
-                            val writtenBytes = runCatching {
-                                var entryBytes: Long? = null
-                                staging.write {
-                                    entryBytes = copyZipEntryWithinLimit(zip, buffer, remainingTotal) { chunk, count ->
-                                        write(chunk, 0, count)
-                                    }
+        val buffer = ByteArray(16 * 1024)
+        var totalConsumedBytes = 0L
+        val physicalPath = archiveFile.toString().takeIf { it.startsWith("/") }
+        val physicalFile = physicalPath?.let(::File)?.takeIf { it.isFile }
+        if (physicalFile != null) {
+            // 物理文件优先走 ZipFile 中央目录随机读取：未匹配或超限条目 0 字节解压
+            ZipFile(physicalFile).use { zipFile ->
+                val entries = zipFile.entries()
+                while (entries.hasMoreElements() && totalConsumedBytes < MAX_REUSE_ARCHIVE_TOTAL_BYTES) {
+                    val entry = entries.nextElement()
+                    if (entry.isDirectory) continue
+                    val oldIndex = extractIndexFromEntryName(entry.name) ?: continue
+                    val newIndices = neededOldToNew[oldIndex]
+                    if (newIndices.isNullOrEmpty()) continue
+                    val remainingTotal = (MAX_REUSE_ARCHIVE_TOTAL_BYTES - totalConsumedBytes)
+                        .coerceAtMost(MAX_REUSE_ARCHIVE_ENTRY_BYTES)
+                    if (entry.size > remainingTotal) continue
+
+                    val ext = FileUtils.getExtensionFromFilename(entry.name)?.takeIf { it.isNotBlank() } ?: "jpg"
+                    val firstTarget = targetDir.resolve(perFilename(newIndices[0], ext))
+                    val staging = targetDir.resolve("${firstTarget.name}.copy.tmp")
+                    staging.delete()
+                    val writtenBytes = runCatching {
+                        zipFile.getInputStream(entry).use { entryStream ->
+                            var entryBytes: Long? = null
+                            staging.write {
+                                entryBytes = copyZipEntryWithinLimit(entryStream, buffer, remainingTotal) { chunk, count ->
+                                    write(chunk, 0, count)
                                 }
-                                entryBytes
-                            }.getOrNull()
-                            if (writtenBytes != null && commitStagedFile(staging, firstTarget, writtenBytes)) {
-                                totalExtractedBytes += writtenBytes
-                                reusedTargets += newIndices[0]
-                                for (i in 1 until newIndices.size) {
-                                    val dupTarget = targetDir.resolve(perFilename(newIndices[i], ext))
-                                    if (copyPathSafely(firstTarget, dupTarget)) {
-                                        reusedTargets += newIndices[i]
-                                    }
-                                }
-                            } else {
-                                runCatching { staging.delete() }
+                            }
+                            entryBytes
+                        }
+                    }.getOrNull()
+                    if (writtenBytes != null && commitStagedFile(staging, firstTarget, writtenBytes)) {
+                        totalConsumedBytes += writtenBytes
+                        reusedTargets += newIndices[0]
+                        for (i in 1 until newIndices.size) {
+                            val dupTarget = targetDir.resolve(perFilename(newIndices[i], ext))
+                            if (copyPathSafely(firstTarget, dupTarget)) {
+                                reusedTargets += newIndices[i]
                             }
                         }
+                    } else {
+                        runCatching { staging.delete() }
                     }
-                    zip.closeEntry()
+                }
+            }
+            return@runCatching
+        }
+
+        // SAF/流式回退路径：严禁对超限或未匹配大条目调用 closeEntry() 绕过解压限额
+        archiveFile.read {
+            ZipInputStream(asInputStream()).use { zip ->
+                while (totalConsumedBytes < MAX_REUSE_ARCHIVE_TOTAL_BYTES) {
+                    val entry = zip.nextEntry ?: break
+                    val remainingBudget = MAX_REUSE_ARCHIVE_TOTAL_BYTES - totalConsumedBytes
+                    if (entry.isDirectory) continue
+                    val oldIndex = extractIndexFromEntryName(entry.name)
+                    val newIndices = if (oldIndex != null) neededOldToNew[oldIndex] else null
+                    if (!newIndices.isNullOrEmpty()) {
+                        val remainingEntryLimit = remainingBudget.coerceAtMost(MAX_REUSE_ARCHIVE_ENTRY_BYTES)
+                        if (entry.size > remainingEntryLimit) {
+                            // 流式下声明尺寸已超限，直接终止扫描防止继续解压消耗预算
+                            break
+                        }
+                        val ext = FileUtils.getExtensionFromFilename(entry.name)?.takeIf { it.isNotBlank() } ?: "jpg"
+                        val firstTarget = targetDir.resolve(perFilename(newIndices[0], ext))
+                        val staging = targetDir.resolve("${firstTarget.name}.copy.tmp")
+                        staging.delete()
+                        var entryExceeded = false
+                        val writtenBytes = runCatching {
+                            var entryBytes: Long? = null
+                            staging.write {
+                                entryBytes = copyZipEntryWithinLimit(zip, buffer, remainingEntryLimit) { chunk, count ->
+                                    write(chunk, 0, count)
+                                }
+                            }
+                            if (entryBytes == null) entryExceeded = true
+                            entryBytes
+                        }.getOrNull()
+                        if (entryExceeded) {
+                            runCatching { staging.delete() }
+                            // 已触发单条或全局解压限额：立即跳出关闭流，严禁调用 closeEntry() 消费剩余炸弹数据
+                            break
+                        }
+                        if (writtenBytes != null && commitStagedFile(staging, firstTarget, writtenBytes)) {
+                            totalConsumedBytes += writtenBytes
+                            reusedTargets += newIndices[0]
+                            for (i in 1 until newIndices.size) {
+                                val dupTarget = targetDir.resolve(perFilename(newIndices[i], ext))
+                                if (copyPathSafely(firstTarget, dupTarget)) {
+                                    reusedTargets += newIndices[i]
+                                }
+                            }
+                        } else {
+                            runCatching { staging.delete() }
+                        }
+                    } else {
+                        val skipLimit = remainingBudget.coerceAtMost(MAX_REUSE_ARCHIVE_ENTRY_BYTES)
+                        if (entry.size > skipLimit) break
+                        val skipped = skipZipEntryWithinLimit(zip, buffer, skipLimit) ?: break
+                        totalConsumedBytes += skipped
+                    }
                 }
             }
         }

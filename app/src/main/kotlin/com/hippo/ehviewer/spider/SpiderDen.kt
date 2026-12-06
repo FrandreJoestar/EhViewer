@@ -335,14 +335,20 @@ class SpiderDen(val info: GalleryInfo) {
         }
     }.getOrNull()
 
+    @Volatile
+    private var archiveCommitted = false
+
     suspend fun archive() = saveAsCbz && downloadDir?.run {
+        archiveCommitted = false
         val finalFile = resolve(archiveName)
         val tempFile = resolve("$archiveName.tmp")
+        var touchedFinalFile = false
         try {
             tempFile.delete()
             archiveTo(tempFile)
             val tempSize = tempFile.metadataOrNull()?.size
             check(tempSize == null || tempSize > 0L) { "Empty archive produced for $archiveName" }
+            touchedFinalFile = true
             finalFile.delete()
             val moved = runCatching { tempFile moveTo finalFile }.isSuccess && finalFile.exists()
             if (!moved) {
@@ -350,16 +356,22 @@ class SpiderDen(val info: GalleryInfo) {
             }
             val finalSize = finalFile.metadataOrNull()?.size
             check(finalFile.exists()) { "Archive commit missing for $archiveName" }
+            check(finalSize == null || finalSize > 0L) { "Archive committed with empty size for $archiveName" }
             if (tempSize != null && finalSize != null) {
                 check(finalSize == tempSize) { "Archive size mismatch: $finalSize != $tempSize" }
             }
             tempFile.delete()
+            archiveCommitted = true
             false
         } catch (ce: CancellationException) {
+            archiveCommitted = false
             runCatching { tempFile.delete() }
+            if (touchedFinalFile) runCatching { finalFile.delete() }
             throw ce
         } catch (t: Throwable) {
+            archiveCommitted = false
             runCatching { tempFile.delete() }
+            if (touchedFinalFile) runCatching { finalFile.delete() }
             logcat(t)
             true
         }
@@ -369,8 +381,13 @@ class SpiderDen(val info: GalleryInfo) {
     suspend fun postArchive(): Boolean {
         val dir = downloadDir
         val archive = dir?.find(archiveName)
-        val archived = saveAsCbz && archive != null && (archive.metadataOrNull()?.size ?: 1L) > 0L
-        if (archived) {
+        val archived = shouldCleanUpAfterArchive(
+            saveAsCbz = saveAsCbz,
+            archiveCommitted = archiveCommitted,
+            archiveExists = archive != null,
+            archiveSize = archive?.metadataOrNull()?.size,
+        )
+        if (archived && dir != null) {
             dir.list().parMap(concurrency = 10) {
                 if (it.name.matches(FileNameRegex)) {
                     it.delete()
@@ -443,6 +460,17 @@ private val sCache by lazy {
 }
 private const val TEMP_SUFFIX = ".tmp"
 private val FileNameRegex = Regex("^\\d{8}\\.\\w{3,4}")
+
+/**
+ * 仅当本次 CBZ 归档明确完成提交且归档文件非空时，才允许清理散图与 `.ehviewer`，
+ * 防止复制中断或历史残档触发误删原图。
+ */
+internal fun shouldCleanUpAfterArchive(
+    saveAsCbz: Boolean,
+    archiveCommitted: Boolean,
+    archiveExists: Boolean,
+    archiveSize: Long?,
+): Boolean = saveAsCbz && archiveCommitted && archiveExists && (archiveSize == null || archiveSize > 0L)
 private val PageNumberFileRegex = Regex("^(\\d{8})\\.(?!tmp$)\\w{1,8}$", RegexOption.IGNORE_CASE)
 private val FileHashRegex = Regex("/h/([0-9a-f]{40})")
 
