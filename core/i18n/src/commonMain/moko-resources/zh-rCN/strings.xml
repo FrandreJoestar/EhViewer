@@ -373,6 +373,16 @@
     <string name="settings_advanced_backup_favorite_nothing">没有可以备份的收藏列表</string>
     <string name="settings_advanced_backup_favorite_success">备份收藏列表成功</string>
     <string name="settings_advanced_backup_favorite_failed">备份收藏列表失败</string>
+    <string name="settings_bypass_enable">启用大陆直连</string>
+    <string name="settings_bypass_enable_summary">内置 hosts、DoH 与关闭 SNI。需要重启生效。开启后强制使用 OkHttp，网页登录仍需 VPN</string>
+    <string name="settings_bypass_builtin_hosts">内置 hosts</string>
+    <string name="settings_bypass_builtin_ex_hosts">内置里站 hosts</string>
+    <string name="settings_bypass_domain_fronting">关闭 SNI（域名前置）</string>
+    <string name="settings_bypass_doh">DNS over HTTPS</string>
+    <string name="settings_bypass_custom_hosts">自定义 hosts</string>
+    <string name="settings_bypass_custom_hosts_summary">每行一条「host ip」，以 # 开头为注释</string>
+    <string name="settings_bypass_custom_hosts_hint">格式：host ip（每行一条）</string>
+    <string name="settings_bypass_cronet_unavailable">开启大陆直连时不可用</string>
     <string name="settings_about">关于</string>
     <string name="settings_about_declaration_summary">EhViewer 与 E-Hentai.org 无任何联系</string>
     <string name="settings_about_author">作者</string>
