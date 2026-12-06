@@ -13,19 +13,12 @@ import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -37,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.sendTo
@@ -59,7 +51,6 @@ import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.main.NavigationIcon
 import com.hippo.ehviewer.ui.showRestartDialog
 import com.hippo.ehviewer.ui.tools.DialogState
-import com.hippo.ehviewer.ui.tools.dialog
 import com.hippo.ehviewer.util.AdsPlaceholderFile
 import com.hippo.ehviewer.util.AppConfig
 import com.hippo.ehviewer.util.CrashHandler
@@ -74,7 +65,6 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlin.coroutines.resume
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -208,16 +198,13 @@ internal fun AdvancedSettingsContent() {
                 title = { Text(stringResource(id = R.string.settings_advanced_app_language_title)) },
                 summary = { Text(languages[currentLanguage].orEmpty()) },
             )
-            val bypassEnabled = Settings.bypassEnabled.asMutableState()
             if (isCronetAvailable) {
                 val enableCronet = Settings.enableCronet.asMutableState()
                 SwitchPreference(
                     title = "Enable Cronet",
-                    summary = if (bypassEnabled.value) stringResource(id = R.string.settings_bypass_cronet_unavailable) else null,
                     state = enableCronet,
-                    enabled = !bypassEnabled.value,
                 )
-                AnimatedVisibility(enableCronet.value && !bypassEnabled.value) {
+                AnimatedVisibility(enableCronet.value) {
                     SwitchPreference(
                         title = stringResource(id = R.string.settings_advanced_enable_quic),
                         state = Settings.enableQuic.asMutableState(),
@@ -230,55 +217,6 @@ internal fun AdvancedSettingsContent() {
                     ).collectLatest {
                         showRestartDialog()
                     }
-                }
-            }
-            SwitchPreference(
-                title = stringResource(id = R.string.settings_bypass_enable),
-                summary = stringResource(id = R.string.settings_bypass_enable_summary),
-                state = bypassEnabled,
-            )
-            AnimatedVisibility(visible = bypassEnabled.value) {
-                Column {
-                    SwitchPreference(
-                        title = stringResource(id = R.string.settings_bypass_builtin_hosts),
-                        state = Settings.bypassBuiltInHosts.asMutableState(),
-                    )
-                    SwitchPreference(
-                        title = stringResource(id = R.string.settings_bypass_builtin_ex_hosts),
-                        state = Settings.bypassBuiltInExHosts.asMutableState(),
-                    )
-                    SwitchPreference(
-                        title = stringResource(id = R.string.settings_bypass_domain_fronting),
-                        state = Settings.bypassDomainFronting.asMutableState(),
-                    )
-                    SwitchPreference(
-                        title = stringResource(id = R.string.settings_bypass_doh),
-                        state = Settings.bypassDoh.asMutableState(),
-                    )
-                    Preference(
-                        title = stringResource(id = R.string.settings_bypass_custom_hosts),
-                        summary = stringResource(id = R.string.settings_bypass_custom_hosts_summary),
-                    ) {
-                        launch {
-                            val initial = Settings.bypassCustomHosts.value
-                            val edited = awaitCustomHosts(initial)
-                            if (edited != null && edited != initial) {
-                                Settings.bypassCustomHosts.value = edited
-                            }
-                        }
-                    }
-                }
-            }
-            LaunchedEffect(Unit) {
-                merge(
-                    Settings.bypassEnabled.changesFlow(),
-                    Settings.bypassBuiltInHosts.changesFlow(),
-                    Settings.bypassBuiltInExHosts.changesFlow(),
-                    Settings.bypassDomainFronting.changesFlow(),
-                    Settings.bypassDoh.changesFlow(),
-                    Settings.bypassCustomHosts.changesFlow(),
-                ).collectLatest {
-                    showRestartDialog()
                 }
             }
             if (isAtLeastO) {
@@ -384,33 +322,6 @@ internal fun AdvancedSettingsContent() {
                 openByDefaultSettings()
             }
     }
-}
-
-context(_: DialogState)
-private suspend fun awaitCustomHosts(initial: String): String? = dialog { cont ->
-    val state = rememberTextFieldState(initial)
-    AlertDialog(
-        onDismissRequest = { cont.cancel() },
-        title = { Text(text = stringResource(id = R.string.settings_bypass_custom_hosts)) },
-        text = {
-            OutlinedTextField(
-                state = state,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
-                label = { Text(text = stringResource(id = R.string.settings_bypass_custom_hosts_hint)) },
-                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 6, maxHeightInLines = 12),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { cont.resume(state.text.toString()) }) {
-                Text(text = stringResource(id = android.R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { cont.cancel() }) {
-                Text(text = stringResource(id = android.R.string.cancel))
-            }
-        },
-    )
 }
 
 context(ctx: Context)

@@ -125,15 +125,6 @@ object Settings : DataStorePreferences(null) {
     val animateItems = boolPref("animate_items", true)
     val desktopSite = boolPref("desktop_site", true)
 
-    // Bypass
-    val bypassEnabled = boolPref("bypass_enabled", false)
-    val bypassBuiltInHosts = boolPref("bypass_builtin_hosts", true)
-    val bypassBuiltInExHosts = boolPref("bypass_builtin_ex_hosts", true)
-    val bypassDomainFronting = boolPref("bypass_domain_fronting", true)
-    val bypassDoh = boolPref("bypass_doh", false)
-    val bypassDohUrl = stringPref("bypass_doh_url", "https://77.88.8.1/dns-query")
-    val bypassCustomHosts = stringPref("bypass_custom_hosts", "")
-
     // About
     val backupBeforeUpdate = boolPref("backup_before_update", false)
     val useCIUpdateChannel = boolPref("ci_update_channel", false)
