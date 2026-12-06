@@ -97,6 +97,8 @@ jobs:
       - name: Prepare Release Assets
         run: |
           VERSION="${GITHUB_REF_NAME:-${GITHUB_SHA::7}}"
+          # Branch names may contain '/', which is not valid in an artifact file name.
+          VERSION="${VERSION//\//-}"
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
           mkdir -p release-assets
           shopt -s nullglob

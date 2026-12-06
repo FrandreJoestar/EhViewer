@@ -230,7 +230,8 @@ class EhApplication : Application(), SingletonImageLoader.Factory {
             private set
 
         val ktorClient by lazy {
-            if (isCronetAvailable && Settings.enableCronet.value) {
+            // Cronet cannot disable SNI or use a custom DNS, so bypass mode must use OkHttp.
+            if (!Settings.bypassEnabled.value && isCronetAvailable && Settings.enableCronet.value) {
                 HttpClient(Cronet) {
                     engine { configureClient(Settings.enableQuic.value) }
                     configureCommon()
